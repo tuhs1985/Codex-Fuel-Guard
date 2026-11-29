@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import http from "node:http";
 import { atomic, connection } from "../src/storage.mjs";
 import { request } from "../src/ipc.mjs";
-import { Guard } from "../src/core.mjs";
+import { Guard, advisoryPolicy } from "../src/core.mjs";
 import { install } from "../src/install.mjs";
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 test("daemon IPC restart, hook routing, deferral, duplicates, auth, failed Codex, single instance", async () => {
@@ -23,6 +23,8 @@ test("daemon IPC restart, hook routing, deferral, duplicates, auth, failed Codex
       },
     },
   });
+  g.update({rateLimits:{primary:{usedPercent:81,windowDurationMins:300,resetsAt:Math.floor(Date.now()/1000)+3600},credits:{balance:"260",hasCredits:true,unlimited:false}}},Date.now()+1);
+  g.update({rateLimits:{primary:{usedPercent:81,windowDurationMins:300,resetsAt:Math.floor(Date.now()/1000)+3600},credits:{balance:"249",hasCredits:true,unlimited:false}}},Date.now()+2);
   atomic(path.join(dir, "state.json"), g.state);
   // A valid non-Codex executable fails locally, without discovery falling back
   // to the real signed-in Codex installation.
@@ -73,6 +75,11 @@ test("daemon IPC restart, hook routing, deferral, duplicates, auth, failed Codex
       dir,
     );
     assert.match(first.hookSpecificOutput.additionalContext, /19%/);
+    assert.ok(first.hookSpecificOutput.additionalContext.includes(advisoryPolicy));
+    assert.match(first.hookSpecificOutput.additionalContext,/249 credits.*250-credit boundary/);
+    const creditStatus=await request("status",{},dir);
+    assert.equal(creditStatus.creditStep,25);
+    assert.equal(creditStatus.credits[0].balance,"249");
     const worker = await request("hook", {id:"worker-one",sessionId:"session-one",cwd:"C:/worker",event:"PostToolUse"},dir);
     assert.match(worker.hookSpecificOutput.additionalContext,/19%/);
     await assert.rejects(request("hook", {id:"worker-one",sessionId:"session-two",cwd:"C:/worker",event:"PostToolUse"},dir),/different session/);
@@ -155,6 +162,10 @@ test("daemon IPC restart, hook routing, deferral, duplicates, auth, failed Codex
       /19%/,
     );
     await request("synthetic", { id: "session-one" }, dir);
+    // A record queued by an old build must never inject old mandatory wording.
+    const legacySynthetic=JSON.parse(fs.readFileSync(path.join(dir,"synthetic.json")));
+    legacySynthetic.text="SYNTHETIC: Stop expanding scope. Finish only immediately completable work.";
+    atomic(path.join(dir,"synthetic.json"),legacySynthetic);
     assert.equal((await request("hook", {id:"worker-one",sessionId:"session-one",cwd:"C:/worker",event:"PostToolUse"},dir)).hookSpecificOutput,undefined);
     assert.deepEqual(
       await request(
@@ -164,16 +175,20 @@ test("daemon IPC restart, hook routing, deferral, duplicates, auth, failed Codex
       ),
       {},
     );
-    assert.match(
-      (
-        await request(
+    const syntheticResult = await request(
           "hook",
           { id: "session-one", cwd: "C:/AI/A", event: "PostToolUse" },
           dir,
-        )
-      ).hookSpecificOutput.additionalContext,
-      /SYNTHETIC/,
-    );
+        );
+    assert.match(syntheticResult.hookSpecificOutput.additionalContext,/SYNTHETIC/);
+    assert.ok(syntheticResult.hookSpecificOutput.additionalContext.includes(advisoryPolicy));
+    assert.doesNotMatch(syntheticResult.hookSpecificOutput.additionalContext,/Stop expanding scope|Finish only/);
+    await assert.rejects(request("synthetic",{id:"session-one",creditBoundary:251},dir),/multiple of 25/);
+    await request("synthetic",{id:"session-one",creditBoundary:250},dir);
+    assert.equal((await request("hook",{id:"session-two",cwd:"C:/Project/B",event:"PostToolUse"},dir)).hookSpecificOutput,undefined);
+    const creditSynthetic=await request("hook",{id:"session-one",cwd:"C:/AI/A",event:"PostToolUse"},dir);
+    assert.match(creditSynthetic.hookSpecificOutput.additionalContext,/SYNTHETIC.*250-credit boundary/);
+    assert.equal((await request("status",{},dir)).credits[0].balance,"249");
   } finally {
     try {
       await request("stop", {}, dir);

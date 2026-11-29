@@ -92,7 +92,9 @@ async function main() {
   else if (command === "test-warning") {
     if (!option("thread"))
       throw Error("Synthetic testing requires explicit --thread");
-    result = await request("synthetic", { id: option("thread") });
+    result = await request("synthetic", { id: option("thread"),
+      ...(option("credit-boundary")===undefined?{}:{creditBoundary:Number(option("credit-boundary"))}),
+    });
   } else if (command === "stop") {
     try {
       result = await request("stop");

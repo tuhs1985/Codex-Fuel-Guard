@@ -2,7 +2,7 @@ import http from "node:http";
 import path from "node:path";
 import { timingSafeEqual,createHash } from "node:crypto";
 import os from 'node:os';
-import { Guard, initialState, steerPending, sameDirectory } from "./core.mjs";
+import { Guard, initialState, steerPending, sameDirectory, allowanceState, syntheticWarning } from "./core.mjs";
 import { home, readJson, atomic, connection, secret } from "./storage.mjs";
 import { AppServer, localEndpoint } from "./protocol.mjs";
 import {discoverCodex} from './discovery.mjs';
@@ -33,7 +33,7 @@ export async function daemon(dir = home,{isTask=taskContext}={}) {
       lastRead = Date.now();
       lastError = null;
     } catch {
-      if (!partial) lastError = "Quota response has no valid supported windows";
+      if (!partial) {lastError = "Quota response has no valid supported windows or credits";save();}
     }
   };
   async function poll() {
@@ -117,17 +117,20 @@ export async function daemon(dir = home,{isTask=taskContext}={}) {
           codex: info?.userAgent,
           lastRead,
           lastError,
+          executionAvailability: "unknown",
+          creditStep:25,
+          credits:Object.values(guard.state.credits).map(({bucket,balance,hasCredits,unlimited,seenAt,available})=>({
+            bucket,balance:available?balance:null,hasCredits,unlimited,seenAt,available,
+            stale:!available || Date.now()-seenAt>guard.config.staleSeconds*1000,
+          })),
           stale:
             !lastRead ||
             Date.now() - lastRead > guard.config.staleSeconds * 1000,
           windows: Object.values(guard.state.windows).map(
-            ({ bucket, minutes, remaining, resetsAt, seenAt, available }) => ({
-              bucket,
-              minutes,
-              remaining,
-              resetsAt,
-              seenAt,
-              available,
+            ({bucket,minutes,remaining,resetsAt,seenAt,available,creditsAvailable}) => ({
+              bucket,minutes,remaining,resetsAt,seenAt,available,creditsAvailable,
+              allowanceState: available ? allowanceState({remaining},guard.config.thresholds) : "unavailable",
+              advisory: true,
             }),
           ),
           sessions: Object.values(guard.state.sessions).map(
@@ -191,7 +194,8 @@ export async function daemon(dir = home,{isTask=taskContext}={}) {
         save();
         const text = [
           ...events.map((x) => x.text),
-          ...(test ? [synthetic.text] : []),
+          // Re-render even a synthetic record queued by an older installation.
+          ...(test ? [syntheticWarning(synthetic.creditBoundary)] : []),
         ].join("\n");
         const result=text
           ? {
@@ -219,11 +223,13 @@ export async function daemon(dir = home,{isTask=taskContext}={}) {
       case "synthetic": {
         if (!guard.state.sessions[a.id])
           throw Error("Attach the intended session first");
+        const text=syntheticWarning(a.creditBoundary);
         atomic(path.join(dir, "synthetic.json"), {
           id: a.id,
           expiresAt: Date.now() + 120000,
           delivered: false,
-          text: "[FUEL GUARD] SYNTHETIC DELIVERY TEST: 5-hour allowance approximately 20% remaining. Continue current work, but avoid unnecessary scope expansion. Test only; real quota is unchanged.",
+          text,
+          ...(a.creditBoundary===undefined?{}:{creditBoundary:a.creditBoundary}),
         });
         return { queuedFor: a.id, expiresInSeconds: 120 };
       }

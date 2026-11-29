@@ -36,13 +36,20 @@ The per-user Startup folder launches the helper hidden at login. `start` and `at
 
 ## Warning policy
 
+**Fuel Guard is advisory.** An explicit user decision to continue, use available credits, or ignore a Fuel Guard recommendation is authorized by the policy embedded in every notice. Low or exhausted included allowance alone never requires stopping. Checkpoint/handoff preparation does not end authorized work. Actual provider/runtime denials and independent platform restrictions still apply.
+
 | Remaining | Guidance |
 | --- | --- |
-| 20% | Continue current work; avoid scope expansion. |
-| 10% | Prioritize completion; avoid additional substantial work; prepare a checkpoint if uncertain. |
-| 5% | Stop expanding scope; finish immediately completable work and create durable restart/handoff state. |
+| 20% | Recommendation: avoiding unnecessary scope expansion may conserve allowance. |
+| 10% | Recommendation: prioritizing completion and preparing a checkpoint if uncertain may conserve allowance. |
+| 5% | Recommendation: limiting unnecessary scope and preserving a durable restart/handoff state may be prudent if pausing. |
+| 0% included allowance | Advisory exhaustion state; additional execution capacity may still be available. It does not impose a mandatory stop or add an extra threshold notification. |
 
 The same policy applies independently to 300-minute and 10,080-minute windows, across the account's returned quota buckets. Weekly limits can bind first. Missing windows are unavailable, never interpreted as zero.
+
+When Codex reports credit availability as booleans, notices state that observation without claiming credits were purchased or guaranteeing execution. Otherwise capacity stays unknown. See [authority semantics, exact examples, and validation](docs/advisory-policy.md).
+
+Credit balances are tracked separately, with advisory notices at downward crossings of **0, 25, 50, 75, ...** credits. A task can follow your instruction to checkpoint at 250 using the 250-credit notice. `fuel-guard status` shows the reported balance and freshness. Missing balances remain unknown. See [credit boundary behavior and rollout](docs/credit-balance.md).
 
 Each threshold fires once per crossing. Recovery of at least three percentage points above a threshold for two successive samples rearms it. A later reset epoch rearms only after the previous reset time has passed. A steep drop coalesces crossed thresholds into the most urgent warning; sessions receive only the latest pending warning per window. Starting below a threshold produces one catch-up warning. State survives daemon restarts.
 

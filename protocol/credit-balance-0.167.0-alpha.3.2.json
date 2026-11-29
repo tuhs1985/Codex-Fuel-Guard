@@ -1,0 +1,27 @@
+{
+  "version": "codex-cli 0.167.0-alpha.3.2",
+  "generated": "2026-11-29",
+  "source": "v2/GetAccountRateLimitsResponse.json",
+  "sourceSha256": "9c0def7f8ab2396122af939dffbf01b34b8d66082fe4129dd20917bfd4313fdc",
+  "CreditsSnapshot": {
+    "properties": {
+      "balance": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hasCredits": {
+        "type": "boolean"
+      },
+      "unlimited": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "hasCredits",
+      "unlimited"
+    ],
+    "type": "object"
+  }
+}

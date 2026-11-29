@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { home, atomic, readJson, secret } from "./storage.mjs";
+import { advisoryPolicy } from "./core.mjs";
 const begin = "<!-- CODEX-FUEL-GUARD:BEGIN -->",
   end = "<!-- CODEX-FUEL-GUARD:END -->";
 const statusMessage = "Codex Fuel Guard";
@@ -101,7 +102,7 @@ export function install(options = {}) {
     throw Error("Install directory contains unowned files");
   const cli = path.join(p.root, "app", "src", "cli.mjs"),
     cmd = (options.canonicalHooks ? null : previous?.hookCommand) || `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${p.bridge}"`;
-  const block = `${begin}\nFuel Guard is installed globally. At the start of substantive work run \`& "${path.join(p.root, "bin", "fuel-guard.cmd")}" attach\` (uses CODEX_THREAD_ID; never guess a session). It verifies the single Windows-started daemon; a task must not spawn a sandbox daemon. Trusted global hooks deliver warnings at existing tool/prompt boundaries. Treat [FUEL GUARD] as quota/checkpoint guidance. If unavailable, report once and continue working. Project instructions may add detail.\n${end}`;
+  const block = `${begin}\n${advisoryPolicy}\nAt the start of substantive work run \`& "${path.join(p.root, "bin", "fuel-guard.cmd")}" attach\` (uses CODEX_THREAD_ID; never guess a session). It verifies the single Windows-started daemon; a task must not spawn a sandbox daemon. Trusted global hooks deliver advisory warnings at existing tool/prompt boundaries. If unavailable, report once and continue working. Project instructions may add detail.\n${end}`;
   const beforeAgents = bytes(p.agents),
     beforeHooks = bytes(p.hooks),
     beforeStartup = bytes(p.launcher);
@@ -297,6 +298,7 @@ export function uninstall(options = {}) {
   for (const name of [
     "cli.mjs",
     "core.mjs",
+    "credits.mjs",
     "daemon.mjs",
     "install.mjs",
     "ipc.mjs",

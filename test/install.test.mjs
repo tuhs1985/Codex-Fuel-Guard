@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {readJson} from '../src/storage.mjs';
 import { install, uninstall, managed } from "../src/install.mjs";
+import { advisoryPolicy } from "../src/core.mjs";
 
 test('migration keeps trusted hook definitions and config bytes while redirecting bridge and startup',()=>{
  const o=fixture();install(o);
@@ -57,6 +58,7 @@ test("installer twice, existing instructions/hooks preserved, exact uninstall re
   fs.writeFileSync(h, hooks);
   install(o);
   const first = fs.readFileSync(a);
+  assert.ok(first.toString("utf8").includes(advisoryPolicy));
   install(o);
   assert.deepEqual(fs.readFileSync(a), first);
   assert.equal(JSON.parse(fs.readFileSync(h)).hooks.PostToolUse.length, 2);

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import {parseCredit,updateCredit,pendingCredits,creditWarning,creditStep} from "./credits.mjs";
 
 export function validSessionId(id) {
   return typeof id === "string" && /^[a-zA-Z0-9_-]{8,128}$/.test(id) &&
@@ -18,6 +19,15 @@ export function hookIdentity(event) {
   if (event.agent_id != null && !validSessionId(event.agent_id))
     throw Error("Invalid hook agent_id; refusing parent fallback");
   return { id: event.agent_id ?? event.session_id, sessionId: event.session_id };
+}
+
+// Included allowance is telemetry, never permission to terminate user work.
+// Embed this policy in every model-visible notice: hooks carry developer context.
+export const advisoryPolicy = "Fuel Guard is advisory. If the user explicitly chooses to continue, use available credits, or ignore this recommendation, proceed normally while execution capacity exists. A handoff does not end authorized work. Low or exhausted included allowance alone does not require stopping. Actual provider/runtime denials and independent platform restrictions still apply.";
+
+export function allowanceState(w, thresholds = defaults.thresholds) {
+  if (w.remaining === 0) return "included_allowance_exhausted";
+  return w.remaining <= Math.max(...thresholds) ? "warning" : "healthy";
 }
 
 export const defaults = {
@@ -59,9 +69,11 @@ export function parseSnapshot(raw) {
       : raw.rateLimits
         ? [[raw.rateLimits.limitId || "codex", raw.rateLimits]]
         : [];
-  const windows = [];
+  const windows = [],credits=[];
   for (const [id, b] of buckets) {
     if (!b || typeof b !== "object") continue;
+    const credit=parseCredit(id,b.credits);
+    if(credit)credits.push(credit);
     for (const slot of ["primary", "secondary"]) {
       const w = b[slot];
       if (
@@ -86,26 +98,45 @@ export function parseSnapshot(raw) {
         minutes: w.windowDurationMins,
         remaining: 100 - w.usedPercent,
         resetsAt: w.resetsAt ?? null,
+        // Only boolean evidence from the verified CreditsSnapshot is used.
+        // Credit balances, reset credits, and inferred purchasing status are not.
+        creditsAvailable: b.credits?.hasCredits === true || b.credits?.unlimited === true
+          ? true
+          : b.credits?.hasCredits === false && b.credits?.unlimited === false
+            ? false : null,
       });
     }
   }
-  if (!windows.length) throw Error("No valid 5-hour or weekly quota windows");
+  if (!windows.length && !credits.length) throw Error("No valid 5-hour or weekly quota windows or credit observations");
   return {
     account: raw.accountId
       ? createHash("sha256").update(raw.accountId).digest("hex")
       : null,
     windows,
+    credits,
   };
 }
 export function warning(w, threshold) {
   const label = w.minutes === 300 ? "5-hour" : "Weekly";
   const advice =
     threshold <= 5
-      ? "Stop expanding scope. Finish only immediately completable work and create a durable restart/handoff state before quota exhaustion."
+      ? "Limiting unnecessary scope expansion and preserving a durable restart/handoff state may be prudent if pausing."
       : threshold <= 10
-        ? "Prioritize completing the current objective. Avoid starting additional substantial work. Prepare a checkpoint if completion becomes uncertain."
-        : "Continue current work, but avoid unnecessary scope expansion.";
-  return `[FUEL GUARD] ${label} allowance approximately ${w.remaining}% remaining${w.bucket === "codex" ? "" : ` (${w.bucket})`}. ${advice}`;
+        ? "Prioritizing the current objective and preparing a checkpoint if completion is uncertain may conserve allowance."
+        : "Avoiding unnecessary scope expansion may conserve allowance.";
+  const capacity = w.creditsAvailable === true
+    ? "Additional credits/capacity reported available; execution remains subject to service acceptance."
+    : w.creditsAvailable === false
+      ? "No additional credits reported; other execution capacity is unknown."
+      : "Additional execution capacity may still be available.";
+  return `[FUEL GUARD] Included ${label} allowance approximately ${w.remaining}% remaining${w.bucket === "codex" ? "" : ` (${w.bucket})`}${w.remaining === 0 ? " (exhausted)" : ""}. ${capacity} Recommendation: ${advice} Policy: ${advisoryPolicy}`;
+}
+export function syntheticWarning(creditBoundary) {
+  if(creditBoundary!==undefined){
+    if(!Number.isSafeInteger(creditBoundary)||creditBoundary<0||creditBoundary%creditStep!==0)throw Error("Synthetic credit boundary must be a nonnegative multiple of 25");
+    return `[FUEL GUARD] SYNTHETIC DELIVERY TEST. Test only; real credit balance is unchanged. ${creditWarning({bucket:"codex",balance:String(creditBoundary),event:{threshold:String(creditBoundary)}},advisoryPolicy)}`;
+  }
+  return `[FUEL GUARD] SYNTHETIC DELIVERY TEST. Test only; real quota is unchanged. ${warning({minutes:300,remaining:20,bucket:"codex"},20)}`;
 }
 export function initialState() {
   return {
@@ -114,6 +145,7 @@ export function initialState() {
     lastSample: 0,
     serial: 0,
     windows: {},
+    credits: {},
     sessions: {},
   };
 }
@@ -121,15 +153,21 @@ export class Guard {
   constructor(state = initialState(), config = {}) {
     if (state.version !== 1) throw Error("Unsupported state version");
     this.state = state;
+    this.state.credits ??= {};
     this.config = configuration(config);
   }
   update(raw, at = Date.now(), partial = false) {
-    const parsed = parseSnapshot(raw),
-      s = this.state,
+    const s = this.state,
       c = this.config;
     if (at <= s.lastSample) return [];
+    let parsed;
+    try{parsed=parseSnapshot(raw);}catch(error){
+      if(!partial)for(const credit of Object.values(s.credits)){credit.available=false;credit.recovery=0;}
+      throw error;
+    }
     if (parsed.account && s.account && parsed.account !== s.account) {
       s.windows = {};
+      s.credits = {};
       for (const session of Object.values(s.sessions)) session.delivered = {};
     }
     if (parsed.account) s.account = parsed.account;
@@ -137,6 +175,13 @@ export class Guard {
     const events = [];
     if (!partial)
       for (const old of Object.values(s.windows)) old.available = false;
+    if(!partial)for(const old of Object.values(s.credits)){
+      old.available=false;
+      if(!parsed.credits.some(credit=>credit.bucket===old.bucket))old.recovery=0;
+    }
+    for(const credit of parsed.credits){
+      s.credits[credit.bucket]=updateCredit(s.credits[credit.bucket],credit,at,()=>++s.serial,c.recoverySamples,c.staleSeconds*1000);
+    }
     for (const w of parsed.windows) {
       let old = s.windows[w.key];
       // A delayed prior window must never replace a newer epoch.
@@ -175,6 +220,8 @@ export class Guard {
         old.event = {
           id: ++s.serial,
           threshold,
+          allowanceState: allowanceState(w,c.thresholds),
+          advisory: true,
           text: warning(w, threshold),
           at,
         };
@@ -220,7 +267,7 @@ export class Guard {
   pending(id, now = Date.now()) {
     const session = this.state.sessions[id];
     if (!session) return [];
-    return Object.values(this.state.windows)
+    const quotaEvents = Object.values(this.state.windows)
       .filter(
         (w) =>
           w.available &&
@@ -233,8 +280,11 @@ export class Guard {
       .map((w) => ({
         key: w.key,
         ...w.event,
+        allowanceState: allowanceState(w,this.config.thresholds),
+        advisory: true,
         text: warning(w, w.event.threshold),
       }));
+    return [...quotaEvents,...pendingCredits(this.state.credits,session,this.config,now,advisoryPolicy)];
   }
   acknowledge(id, events) {
     const s = this.state.sessions[id];
