@@ -9,14 +9,16 @@ import assert from 'node:assert/strict';
 const root=fileURLToPath(new URL('../.local/',import.meta.url));
 const entry=path.join(root,'plugin-market/plugins/fuel-guard-preview/plugin.mjs');
 const dir=fs.mkdtempSync(path.join(root,'real-read-'));
+console.log('Shadow data',dir);
 let sample;
 for(const session_id of ['benchmark-one','benchmark-two']){
   const start=performance.now();
-  execFileSync(process.execPath,['--disable-warning=ExperimentalWarning',entry],{
+  const output=execFileSync(process.execPath,['--disable-warning=ExperimentalWarning',entry],{
     input:JSON.stringify({hook_event_name:'PostToolUse',session_id}),
     windowsHide:true,env:{...process.env,PLUGIN_DATA:dir},timeout:3000});
+  assert.equal(output.length,0);
   const elapsed=Math.round(performance.now()-start);
-  const db=new DatabaseSync(path.join(dir,'preview.sqlite'),{readOnly:true});
+  const db=new DatabaseSync(path.join(dir,'shadow.sqlite'),{readOnly:true});
   const {state,failed}=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
   db.close();
   assert.equal(failed,false,'Quota reader unavailable');

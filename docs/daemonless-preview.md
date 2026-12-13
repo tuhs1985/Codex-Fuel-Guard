@@ -1,32 +1,47 @@
-# Daemonless Fuel Guard feasibility trial
+# Fuel Guard 0.2.0 shadow trial
 
-This branch builds a local Windows preview alongside the existing source. Production installation commands still target the original guard. Leave startup and the two existing trusted hooks alone.
+This package records advisory decisions locally. All three command hooks leave stdout empty, including on real crossings and failures. There is no switch to enable production delivery. Keep the Windows daemon, startup entry, global instructions and original trusted handlers enabled.
 
-## Reproduce from the branch root
+## Reproduce in isolation
 
-Use Windows Node 24 with built-in SQLite and the App-managed Codex executable. No npm packages are needed.
+Use ordinary Windows PowerShell from the plugin worktree with Node 24 and the App-managed Codex executable.
 
-```powershell
-node --test test/plugin.test.mjs
-node scripts/probe-plugin.mjs
-node scripts/benchmark-plugin.mjs
-```
+    node --test test/plugin.test.mjs
+    node scripts/probe-plugin.mjs
+    node scripts/benchmark-plugin.mjs
 
-The probe builds a local marketplace in ignored .local/plugin-market and installs into a fresh ignored .local/isolated-* profile. It lists handlers from two directories, then invokes the installed script directly with synthetic events and private fixture data. No hook trust decisions are written. The benchmark separately uses ordinary Windows and its existing Codex sign-in. It invokes the built script twice with a new isolated data directory and prints only timing and quota measurements. Lab files include cached balances. Keep .local private. Discard the generated lab directories after testing.
+The probe builds .local/plugin-market and installs into a fresh ignored .local/isolated-* profile. It lists handlers from two directories and invokes the installed script with synthetic inputs. The benchmark uses ordinary Windows sign-in for one short-lived stdio account/rateLimits/read and checks the second process hits the cache. It prints a private test data path for doctor. Neither script changes trust or starts model turns. Test directories contain private quota data. Keep them out of Git.
 
-## Approach
+## Live trial procedure
 
-SessionStart, UserPromptSubmit and PostToolUse run a short Node command. A shared SQLite transaction under PLUGIN_DATA serializes refresh, warning output and per-recipient acknowledgement. The 15-second cache uses the existing Guard thresholds, credits, recovery and advisory text. On a cold read the command starts a temporary Codex stdio app-server, initializes it, requests account/rateLimits/read and closes it. It never calls Fuel Guard IPC or starts a model turn. No background polling occurs. Prompts, tool content and real project paths are excluded from persisted state.
+The following commands are for the separate live trial. The lab probe above already built the marketplace. Keep the worktree in place while installed. Use the signed-in Windows profile, without an isolated CODEX_HOME override.
 
-## Windows results on 2026-12-13
+    Set-Location 'C:\AI\Projects\codex-fuel-guard-plugin'
+    $codexExe = Get-ChildItem "$env:LOCALAPPDATA\OpenAI\Codex\bin\*\codex.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+    & $codexExe plugin marketplace add .\.local\plugin-market --json
+    & $codexExe plugin add fuel-guard-preview@fuel-guard-lab --json
 
-Codex CLI 0.167.0-alpha.3.2 installed the package and listed three enabled, untrusted plugin handlers in both test directories. Each installed handler emitted the synthetic 10% warning once and suppressed a repeat. Eight concurrent processes with four identities shared one simulated 650 ms read and produced four warnings. A 350 ms SQLite lock wait failed this test. A 2,100 ms wait passed.
+Check that the installed version is 0.2.0. Review SessionStart, UserPromptSubmit and PostToolUse under Fuel Guard preview (shadow) in Codex Hooks settings. Trust only the reviewed definitions. Observe two normal projects during existing work. Verify the original guard remains ready and only its production warnings can reach the model.
 
-One real full command pair took 617 ms cold and 54 ms cached. A separate in-process measurement took 902 ms and 3 ms. Weekly and credit readings matched the independent Windows guard. The provider supplied no current five-hour window. The synthetic fixture exercises that window. These small samples establish feasibility only.
+## Read-only diagnostics
 
-## Remaining trials and risks
+Pass the directory Codex provides as PLUGIN_DATA to the preview. To locate it after the first hook, look for shadow.sqlite or shadow-failure.json under the active Codex profile. Exclude lab and benchmark directories. From this checkout run
 
-- Automatic trusted execution, actual PLUGIN_DATA sharing across projects, Windows command quoting in the hook runner and model receipt need a supervised trial. Review the three handlers in a disposable signed-in profile before testing. Use a clearly labelled synthetic event at an existing prompt or tool boundary, confirm receipt in only the intended thread and check repeat suppression. Do not edit trust hashes or run duplicate production handlers.
-- Tool-free stretches have no guaranteed warning latency. Measure cold start tails, hook cancellation and parallel load. The 1,700 ms read deadline and lock wait can combine to exceed a three-second hook budget on faults. Busy, unavailable or malformed events fail open and can miss a boundary. The preview lacks user-visible failure diagnostics.
-- A completed stdout write cannot prove Codex consumed a warning. A crash before commit can duplicate output. The single SQLite row rewrites session state and needs scaling tests. Validate account switches, ambiguous identities and cache invalidation before sharing real profiles.
-- This preview excludes continuous monitoring, worker interruption and production migration. Keep the Windows guard in service pending live acceptance.
+    node src/plugin.mjs doctor 'C:\path\to\plugin-data'
+
+Compare counts and timestamps before and after real events. Check last.event, recipient fingerprint, cached flag, elapsedMs and history for duplicate decisions. The last 64 would-be warnings retain threshold, bucket key, event, time and hashed recipient. The private Guard state contains actual session IDs for deduplication. No prompts, tool results or project paths are stored. Keep this database separate from the earlier preview.sqlite and production state.
+
+Health distinguishes unobserved, healthy, degraded, unavailable, stale and storage-unavailable. Missing five-hour data alone degrades coverage even when weekly and credits are fresh. Compare fresh readings to Windows fuel-guard status. Last failure retains a sanitized category and time after recovery. Missing files can also mean untrusted hooks, missing PLUGIN_DATA or unwritable storage. Verify hook trust before assuming healthy silence.
+
+## Time and failure behavior
+
+The process reserves about 800 ms of the three-second hook timeout for launch, cleanup and scheduling. Input, lock retries and quota refresh share a 2,200 ms process-relative budget. SQLite retries asynchronously. The reader receives at most 1,700 ms of remaining time and abort closes its child. A failed refresh suppresses decisions for the 15-second cache interval. Storage failures and timeouts let Codex continue. Synchronous filesystem stalls and Windows scheduling can still exceed the outer limit. No polling occurs between hooks. A long tool-free interval can delay detection. A single SQLite row still rewrites session state. Measure scaling and account changes before any cutover.
+
+## Evidence and rollback
+
+On 2026-12-13 all 74 branch tests passed. Eight simultaneous processes shared one synthetic read across four recipients. A simulated 350 ms lock followed by a stalled read ended in about 660 ms with a 650 ms test budget. The isolated installed handlers recorded one 10% decision each and emitted nothing on initial or repeat calls. Windows took 635 ms cold and 54 ms cached. Weekly and credit readings matched the independent guard. Five-hour data was unavailable. Discovery in both lab directories showed untrusted handlers. Automatic execution and cross-project sharing in the signed-in App remain unverified.
+
+To remove just this trial, remove the preview plugin and then its dedicated marketplace if unused. Verify original hook settings and daemon status. No startup changes are required.
+
+    & $codexExe plugin remove fuel-guard-preview@fuel-guard-lab
+    & $codexExe plugin marketplace remove fuel-guard-lab

@@ -31,18 +31,19 @@ try{
 }finally{rpc.close();}
 
 const entry=path.join(installedPath,'plugin.mjs');
-const {observe}=await import(pathToFileURL(entry));
+const {observe,doctor}=await import(pathToFileURL(entry));
 const payload=(id,event)=>({session_id:id,hook_event_name:event,cwd:cwds[0]});
 await observe(payload('fixture-seed','SessionStart'),{dir:env.PLUGIN_DATA,
-  read:async()=>({rateLimits:{limitId:'codex',primary:{usedPercent:90,windowDurationMins:300}}}),
-  emit:async()=>{}});
+  read:async()=>({rateLimits:{limitId:'codex',primary:{usedPercent:90,windowDurationMins:300}}})});
 for(const [i,event] of ['SessionStart','UserPromptSubmit','PostToolUse'].entries()){
   const input=JSON.stringify({...payload('fixture-'+i,event),cwd:cwds[i%2]});
   const invoke=()=>run(process.execPath,['--disable-warning=ExperimentalWarning',entry],input);
-  const output=JSON.parse(invoke()).hookSpecificOutput;
-  assert.equal(output.hookEventName,event);
-  assert.match(output.additionalContext,/10%/);
   assert.equal(invoke(),'');
-  console.log(event,'one 10% warning, repeat quiet');
+  assert.equal(invoke(),'');
+  const report=doctor(env.PLUGIN_DATA);
+  assert.equal(report.history.length,i+2);
+  assert.equal(report.history.at(-1).threshold,10);
+  assert.equal(report.history.at(-1).event,event);
+  console.log(event,'one recorded 10% crossing, both calls silent');
 }
 console.log('Manual handler invocation only. No trust edits or model turns. Lab:',lab);

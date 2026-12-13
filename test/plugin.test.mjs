@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
-import {observe} from '../src/plugin.mjs';
+import {observe,doctor} from '../src/plugin.mjs';
 
 const event={session_id:'fixture-root',hook_event_name:'PostToolUse'};
 const sample=(used,balance='279')=>({rateLimits:{limitId:'codex',
@@ -16,23 +16,25 @@ function temporary(t){
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
-test('failed output remains eligible and worker receipt cannot consume parent warning',async t=>{
+test('shadow records both thresholds separately for worker and parent without output',async t=>{
   const dir=temporary(t);
   let time=Date.now(),calls=0;
   const out=[],options={dir,now:()=>time,read:async()=>++calls===1?sample(50):sample(90,'249'),emit:async x=>out.push(x)};
   await observe(event,options);
   time+=16000;
-  await assert.rejects(observe(event,{...options,emit:async()=>{throw Error('lost output')}}),/lost output/);
+
   const child={...event,agent_id:'worker-test'};
   await observe(child,options);
   await observe(child,options);
   await observe(event,options);
-  assert.equal(out.length,2);
-  for(const x of out){
-    assert.match(x.hookSpecificOutput.additionalContext,/10%/);
-    assert.match(x.hookSpecificOutput.additionalContext,/250/);
-  }
-  assert.equal(calls,3);
+  assert.deepEqual(out,[]);
+  const report=doctor(dir,time);
+  assert.equal(report.mode,'shadow');
+  assert.equal(report.history.length,4);
+  assert.equal(new Set(report.history.map(x=>x.recipient)).size,2);
+  assert.deepEqual(report.history.map(x=>Number(x.threshold)),[10,250,10,250]);
+  assert.equal(calls,2);
+  assert.equal(doctor(dir,time+91000).health,'stale');
 });
 test('missing identity, unsupported events and failed quota reads stay quiet',async t=>{
   const dir=temporary(t);
@@ -42,8 +44,10 @@ test('missing identity, unsupported events and failed quota reads stay quiet',as
   await observe({...event,hook_event_name:'Stop'},options);
   for(let i=0;i<2;i++)assert.equal((await observe(event,options)).unavailable,true);
   assert.equal(count,1);
+  assert.equal(doctor(dir).health,'unavailable');
+  assert.equal(doctor(dir).lastFailure.reason,'quota-read');
 });
-test('eight concurrent hook processes share one cold read and emit once per recipient',async t=>{
+test('eight concurrent hook processes share one cold read and record once per recipient',async t=>{
   const dir=temporary(t);
   const script=`
     import {observe} from './src/plugin.mjs';
@@ -64,5 +68,60 @@ test('eight concurrent hook processes share one cold read and emit once per reci
     child.on('close',code=>code?reject(Error(err)):resolve(output?i%4:null));
   })));
   assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
-  assert.deepEqual(results.filter(x=>x!==null).sort(),[0,1,2,3]);
+  assert.ok(results.every(x=>x===null));
+  assert.equal(doctor(dir).history.length,4);
+});
+test('lock contention and stalled reader share the same deadline',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=temporary(t);
+  const db=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+  db.exec('BEGIN IMMEDIATE');
+  const start=performance.now();
+  setTimeout(()=>db.close(),350);
+  const result=await observe(event,{dir,budget:650,read:()=>new Promise(()=>{})});
+  assert.equal(result.unavailable,true);
+  assert.ok(performance.now()-start<920);
+  assert.equal(doctor(dir).lastFailure.reason,'quota-timeout');
+});
+test('locked database and corrupt input are diagnosable without leaking payloads',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=temporary(t);
+  assert.equal(doctor(dir).health,'unobserved');
+  const db=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    await assert.rejects(observe(event,{dir,budget:120}),/lock-timeout/);
+  }finally{db.close();}
+  assert.equal(doctor(dir).lastFailure.reason,'lock-timeout');
+  await observe({...event,prompt:'PRIVATE'},{dir,read:async()=>{throw Error('PRIVATE')}});
+  assert.ok(!JSON.stringify(doctor(dir)).includes('PRIVATE'));
+});
+test('doctor distinguishes missing coverage, expired data and recovery after read failure',async t=>{
+  const dir=temporary(t);
+  let time=Date.now();
+  const options={dir,now:()=>time};
+  await observe(event,{...options,read:async()=>{throw Error('private')}});
+  time+=16000;
+  const partial=sample(10);
+  delete partial.rateLimits.primary;
+  await observe(event,{...options,read:async()=>partial});
+  const report=doctor(dir,time);
+  assert.equal(report.health,'degraded');
+  assert.equal(report.coverage.fiveHour,'unavailable');
+  assert.equal(report.coverage.weekly,'fresh');
+  assert.equal(report.lastFailure.reason,'quota-read');
+  assert.equal(doctor(dir,time+91000).coverage.weekly,'stale');
+  time+=16000;
+  await observe(event,{...options,read:async()=>sample(10)});
+  assert.equal(doctor(dir,time).health,'healthy');
+});
+test('malformed hook input records a safe diagnostic without stdout',async t=>{
+  const dir=temporary(t);
+  const {spawnSync}=await import('node:child_process');
+  const result=spawnSync(process.execPath,['src/plugin.mjs'],{
+    env:{...process.env,PLUGIN_DATA:dir},input:'PRIVATE',encoding:'utf8',windowsHide:true,timeout:3000});
+  assert.equal(result.status,0);
+  assert.equal(result.stdout,'');
+  assert.equal(doctor(dir).lastFailure.reason,'input');
+  assert.equal(doctor(dir).health,'unavailable');
 });
