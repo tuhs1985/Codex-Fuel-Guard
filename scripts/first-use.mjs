@@ -1,0 +1,301 @@
+// Explicit Windows integration test. No credentials, automatic trust or signed-in home.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {audit} from './audit.mjs';
+import {discoverCodex} from '../src/discovery.mjs';
+
+const repo=fileURLToPath(new URL('../',import.meta.url));
+const version=JSON.parse(fs.readFileSync(path.join(repo,'package.json'))).version;
+const zip=path.join(repo,'dist','fuel-guard-'+version+'-windows.zip');
+const hash=f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const system=process.env.SystemRoot;
+assert.equal(process.platform,'win32','Run the first-use suite on Windows');
+const codex=discoverCodex();
+const shell=path.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe');
+const staging=path.join(repo,'.local');
+fs.mkdirSync(staging,{recursive:true});
+const lab=fs.mkdtempSync(path.join(staging,'onboarding-'));
+const join=(...p)=>path.join(lab,...p);
+const user=join('Zoë Müller 東京');
+const home=path.join(user,'.codex');
+const data=path.join(home,'plugins','data','fuel-guard-preview-fuel-guard-lab');
+const source=join('Fuel Guard ZIP');
+const projects=[join('project one'),join('Köln 二')];
+const temp=join('Temp');
+const cleanPath=[path.dirname(codex),path.dirname(shell),path.join(system,'System32'),system].join(';');
+const env={SystemRoot:system,WINDIR:system,ComSpec:process.env.ComSpec,ProgramFiles:process.env.ProgramFiles,
+  USERPROFILE:user,HOME:user,APPDATA:path.join(user,'Roaming'),LOCALAPPDATA:path.join(user,'Local'),
+  TEMP:temp,TMP:temp,CODEX_HOME:home,PATH:cleanPath,PLUGIN_DATA:data,CODEX_THREAD_ID:'fixture-owner',
+  PATHEXT:'.COM;.EXE;.BAT;.CMD',TZ:'Europe/Berlin'};
+for(const dir of [home,env.APPDATA,env.LOCALAPPDATA,temp,...projects])fs.mkdirSync(dir,{recursive:true});
+const run=(exe,args,{cwd=lab,input,extra={},fail=false}={})=>{
+  const r=spawnSync(exe,args,{cwd,env:{...env,...extra},input,encoding:'utf8',windowsHide:true,timeout:30000});
+  if(r.error)throw r.error;
+  assert.ok(Number.isInteger(r.status)&&(fail?r.status!==0:r.status===0),
+    path.basename(exe)+' exit '+r.status+' '+r.stderr.slice(-600));
+  return fail?r.stderr:r.stdout.trim();
+};
+const ps=(cmd,opts)=>run(shell,['-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; "+cmd],opts);
+const plugin='fuel-guard-preview@fuel-guard-lab';
+const entry=path.join(home,'plugins','cache','fuel-guard-lab','fuel-guard-preview',version,'plugin.mjs');
+const cli=(...args)=>JSON.parse(run(process.execPath,[entry,args[0],'--profile',...args.slice(1)]));
+const id='fixture-owner';
+const hook=(name,session=id,opts={})=>{
+  const cwd=session===id?projects[0]:projects[1];
+  return ps(commands.get(name.toLowerCase()),{cwd,input:JSON.stringify({hook_event_name:name,session_id:session,cwd}),...opts});
+};
+const commands=new Map();
+console.log('Disposable evidence:',lab);
+
+test('verify ZIP, extract with PowerShell and follow README installation steps',()=>{
+  const digest=hash(zip);
+  assert.equal(digest,fs.readFileSync(zip+'.sha256','utf8').split(/\s/)[0]);
+  console.log('Artifact',version,digest);
+  assert.deepEqual(fs.readdirSync(home),[]);
+  assert.deepEqual(fs.readdirSync(env.LOCALAPPDATA),[]);
+  console.log('CLI',run(codex,['--version']));
+  ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{ZIP:zip,DEST:source}});
+  const files=audit(source);
+  const steps=fs.readFileSync(path.join(source,'README.md'),'utf8').split(/\r?\n/).filter(l=>l.startsWith('codex plugin '));
+  assert.deepEqual(steps,['codex plugin marketplace add (Resolve-Path .).Path','codex plugin add '+plugin]);
+  for(const step of steps)ps(step+'; exit $LASTEXITCODE',{cwd:source});
+  assert.ok(entry.startsWith(home+path.sep));
+  for(const [member,sum] of files){
+    const prefix='plugins/fuel-guard-preview/';
+    if(member.startsWith(prefix))assert.equal(hash(path.join(path.dirname(entry),member.slice(prefix.length))),sum,member);
+  }
+  assert.equal(cli('status').health,'unobserved');
+});
+
+test('PATH-only reader and exact untrusted registration in two projects after reinstall',()=>{
+  run(codex,['plugin','add',plugin],{cwd:source});
+  const code=`import {AppServer} from './protocol.mjs';
+    import {discoverCodex} from './discovery.mjs';
+    const rpc=new AppServer({executable:discoverCodex()});
+    try{
+      await rpc.connect();
+      const cwds=JSON.parse(process.env.PROJECTS);
+      const list=await rpc.rpc('hooks/list',{cwds});
+      const skills=await rpc.rpc('skills/list',{cwds,forceReload:true});
+      console.log(JSON.stringify(list.data.map((p,i)=>({
+        hooks:p.hooks.filter(h=>h.pluginId===process.env.PLUGIN_ID),
+        skills:skills.data[i].skills.filter(s=>s.pluginId===process.env.PLUGIN_ID&&s.enabled).map(s=>s.name.split(':').at(-1)).sort()
+      }))));
+    }finally{rpc.close()}`;
+  const rows=JSON.parse(run(process.execPath,['--input-type=module','-e',code],
+    {cwd:path.dirname(entry),extra:{PROJECTS:JSON.stringify(projects),PLUGIN_ID:plugin}}));
+  assert.equal(rows.length,2);
+  for(const {hooks,skills} of rows){
+    assert.deepEqual(skills,['fuel-configure','fuel-doctor','fuel-override','fuel-status']);
+    assert.deepEqual(hooks.map(h=>h.eventName).sort(),['postToolUse','sessionStart','userPromptSubmit']);
+    for(const h of hooks){
+      assert.ok(h.enabled&&h.trustStatus==='untrusted');
+      assert.ok(h.command.replaceAll('\\','/').includes(entry.replaceAll('\\','/')));
+      commands.set(h.eventName.toLowerCase(),h.command);
+    }
+  }
+  const report=cli('status','--hooks');
+  assert.equal(report.hooks.cliVersion,run(codex,['--version']).split(' ').at(-1));
+  assert.equal(report.hooks.status,'attention');
+});
+
+test('no hooks yet, premature configuration is rejected without creating SQLite',()=>{
+  const stderr=run(process.execPath,[entry,'configure','--profile','2026-12-13','--user-authorized','creditStep=50'],{fail:true});
+  assert.match(stderr,/fresh weekly/i);
+  assert.equal(fs.existsSync(path.join(data,'shadow.sqlite')),false);
+});
+test('missing Node and missing SQLite support cannot produce healthy observations',()=>{
+  const missing=hook('SessionStart',id,{fail:true,extra:{ProgramFiles:lab}});
+  assert.match(missing,/Node\.js 24/);
+  const incompatible=hook('SessionStart',id,{fail:true,extra:{NODE_OPTIONS:'--no-experimental-sqlite'}});
+  assert.match(incompatible,/node:sqlite/);
+  if(!/Node.js 24/.test(incompatible))console.warn('DIAGNOSTIC GAP: incompatible runtime reports raw node:sqlite error');
+  assert.equal(cli('status').health,'unobserved');
+});
+test('no Codex on PATH and no AppData build yields an actionable alert',()=>{
+  const extra={PATH:[path.dirname(shell),system,path.join(system,'System32')].join(';'),PLUGIN_DATA:join('no-cli')};
+  const msg=JSON.parse(hook('SessionStart',id,{extra}));
+  assert.match(msg.hookSpecificOutput.additionalContext,/executable missing/);
+  assert.equal(hook('PostToolUse',id,{extra}),'');
+  const r=JSON.parse(run(process.execPath,[entry,'status',extra.PLUGIN_DATA,'--hooks'],{extra}));
+  assert.equal(r.reason,'codex-not-found');
+  assert.equal(r.hooks.reason,'codex-not-found');
+});
+test('Windows denies writes in one disposable data directory',()=>{
+  const dir=join('restricted');
+  fs.mkdirSync(dir);
+  const acl=path.join(system,'System32','icacls.exe');
+  // Fixture directory only. No inherited deny rule or changes to an existing profile.
+  run(acl,[dir,'/deny','*S-1-1-0:(WD,AD)']);
+  try{
+    assert.throws(()=>fs.writeFileSync(path.join(dir,'canary'),'fixture'),/EACCES|EPERM/);
+    const extra={PLUGIN_DATA:dir};
+    assert.match(hook('SessionStart',id,{extra}),/Storage unavailable/);
+    assert.equal(hook('PostToolUse',id,{extra}),'');
+    assert.deepEqual(fs.readdirSync(dir),[]);
+    const status=JSON.parse(run(process.execPath,[entry,'status',dir]));
+    assert.notEqual(status.health,'healthy');
+    if(status.health==='unobserved')console.warn('DIAGNOSTIC GAP: empty write-denied directory appears unobserved');
+  }finally{run(acl,[dir,'/remove:d','*S-1-1-0']);}
+  fs.writeFileSync(path.join(dir,'canary'),'restored');
+});
+test('Unicode paths, process restart, warning deduplication and recipient isolation',async()=>{
+  const api=await import(pathToFileURL(entry));
+  const seed='fixture-seed';
+  const event={session_id:seed,hook_event_name:'UserPromptSubmit'};
+  const reset=Math.floor(Date.now()/1000)+86400;
+  for(const [offset,usedPercent] of [[-20000,79],[0,80]]){
+    const at=Date.now()+offset;
+    await api.observe(event,{dir:data,now:()=>at,read:async()=>({rateLimits:{limitId:'codex',planType:'pro',
+      primary:{windowDurationMins:10080,resetsAt:reset,usedPercent}}})});
+  }
+  for(const who of [id,'fixture-peer']){
+    const first=JSON.parse(hook('UserPromptSubmit',who)).hookSpecificOutput.additionalContext;
+    assert.match(first,/Weekly.*20%/);
+    assert.match(first,/unconfigured/);
+    assert.equal(hook('PostToolUse',who),'');
+  }
+  run(process.execPath,[entry,'arm-test',data]);
+  assert.equal(hook('PostToolUse','fixture-peer'),'');
+  assert.match(hook('PostToolUse'),/SYNTHETIC/);
+  assert.equal(hook('PostToolUse'),'');
+  const date=cli('status').daily.date;
+  cli('configure',date,'--user-authorized','dailyLimit=10');
+  cli('reconcile',date,'24','4',String(reset),'--from-ledger');
+  assert.equal(cli('status').daily.left,6);
+  assert.equal(cli('status').health,'healthy');
+});
+for(const [TZ,midnight] of [
+  ['Europe/Berlin','2026-03-29T22:00:00Z'],['America/New_York','2026-11-02T05:00:00Z'],
+  ['Asia/Kathmandu','2026-12-13T18:15:00Z']
+]){
+  test('local midnight and fresh-process recovery in '+TZ,()=>{
+    const dir=join(TZ.replace('/','-'));
+    const sample=`import {observe,doctor,changeAllowance} from './plugin.mjs';
+      const dir=process.env.PLUGIN_DATA,id=process.env.CODEX_THREAD_ID;
+      const at=Number(process.env.AT),reset=Number(process.env.RESET);
+      await observe({session_id:id,hook_event_name:'UserPromptSubmit'},{dir,now:()=>at,
+        read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{
+          windowDurationMins:10080,resetsAt:reset,usedPercent:30}}})});
+      if(process.env.SETUP==='yes'){
+        const options={issuer:id,scope:'shared',authorized:true,date:doctor(dir,at,id).daily.date};
+        changeAllowance(dir,{...options,operation:'configure',changes:{dailyLimit:10}},at);
+        changeAllowance(dir,{...options,operation:'reconcile',baseline:74,used:4,reset},at);
+      }
+      console.log(JSON.stringify(doctor(dir,at,id).daily));`;
+    const epoch=Date.parse(midnight);
+    const read=(offset,setup=false)=>JSON.parse(run(process.execPath,['--input-type=module','-e',sample],
+      {cwd:path.dirname(entry),extra:{TZ,PLUGIN_DATA:dir,AT:String(epoch+offset),RESET:String(epoch/1000+86400),SETUP:setup?'yes':'no'}}));
+    const prior=read(-30000,true);
+    assert.equal(prior.timeZone,new Intl.DateTimeFormat('en',{timeZone:TZ}).resolvedOptions().timeZone);
+    assert.equal(prior.left,6);
+    assert.equal(read(-1).left,6);
+    const next=read(1);
+    assert.notEqual(next.date,prior.date);
+    assert.equal(next.left,10);
+  });
+}
+test('fresh processes recover a missing database and quarantine complete policy loss',()=>{
+  const dir=join('lost storage');
+  fs.mkdirSync(dir);
+  for(const file of ['shadow.sqlite','daily-recovery.json'])
+    fs.copyFileSync(path.join(data,file),path.join(dir,file));
+  const sample=who=>JSON.parse(run(process.execPath,['--input-type=module','-e',`
+    import {observe,doctor} from './plugin.mjs';
+    const dir=process.env.PLUGIN_DATA,id=process.env.CODEX_THREAD_ID;
+    const notices=[];
+    await observe({session_id:id,hook_event_name:'UserPromptSubmit'},{
+      deliver:async m=>notices.push(m.hookSpecificOutput.additionalContext),
+      read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{
+        windowDurationMins:10080,usedPercent:80,resetsAt:Math.floor(Date.now()/1000)+86400}}})});
+    const {health,daily}=doctor(dir,Date.now(),id);
+    console.log(JSON.stringify({health,daily,notices}));`],
+    {cwd:path.dirname(entry),extra:{PLUGIN_DATA:dir,CODEX_THREAD_ID:who}}));
+  fs.unlinkSync(path.join(dir,'shadow.sqlite'));
+  assert.equal(sample(id).daily.left,6);
+  for(const file of ['shadow.sqlite','daily-recovery.json'])fs.unlinkSync(path.join(dir,file));
+  for(const who of [id,'fixture-peer']){
+    const first=sample(who);
+    assert.equal(first.health,'degraded');
+    assert.equal(first.daily.status,'unconfigured');
+    assert.equal(first.daily.left,null);
+    assert.match(first.notices.join(),/shared ledger/);
+    assert.deepEqual(sample(who).notices,[]);
+  }
+});
+test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
+  const git=process.env.PATH.split(';').find(d=>path.isAbsolute(d)&&fs.existsSync(path.join(d,'git.exe')));
+  assert.ok(git,'Git for Windows required');
+  const result=run(process.execPath,['scripts/probe-upgrade.mjs',entry],{cwd:repo,extra:{
+    PATH:cleanPath+';'+git,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:join('empty.gitconfig')}});
+  assert.match(result,/re-upgrade passed/);
+});
+test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
+  const prior='0.7.0';
+  const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
+  assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
+  const base=join('switch versions');
+  const sandbox=path.join(base,'home');
+  const catalog=path.join(base,'catalog');
+  const dir=path.join(sandbox,'plugins','data','fuel-guard-preview-fuel-guard-lab');
+  const extra={CODEX_HOME:sandbox,PLUGIN_DATA:dir};
+  fs.mkdirSync(sandbox,{recursive:true});
+  const install=(archive,v,first=false)=>{
+    ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
+      {extra:{...extra,ZIP:archive,DEST:catalog}});
+    audit(catalog);
+    if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
+    const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
+    const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);
+    assert.equal(path.relative(expected,installedPath),'');
+    const file=path.join(expected,'plugin.mjs');
+    assert.equal(hash(file),hash(path.join(catalog,'plugins','fuel-guard-preview','plugin.mjs')));
+    return (...args)=>JSON.parse(run(process.execPath,[file,args[0],'--profile',...args.slice(1)],{extra}));
+  };
+  const old=install(previous,prior,true);
+  // Seed through the older installed version with no account access.
+  const priorEntry=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',prior,'plugin.mjs');
+  const reset=Math.floor(Date.now()/1000)+86400;
+  run(process.execPath,['--input-type=module','-e',`import {observe} from './plugin.mjs';
+    await observe({session_id:process.env.CODEX_THREAD_ID,hook_event_name:'PostToolUse'},{
+      read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{
+        windowDurationMins:10080,usedPercent:30,resetsAt:Number(process.env.RESET)}}})});`],
+      {cwd:path.dirname(priorEntry),extra:{...extra,RESET:String(reset)}});
+  const copy=(from,to)=>{
+    fs.mkdirSync(to,{recursive:true});
+    for(const name of ['shadow.sqlite','daily-recovery.json'])
+      fs.copyFileSync(path.join(from,name),path.join(to,name));
+  };
+  const date=old('status').daily.date;
+  old('configure',date,'--user-authorized','creditStep=75','dailyLimit=10');
+  old('reconcile',date,'74','4',String(reset),'--from-ledger');
+  const saved=path.join(base,'before');
+  copy(dir,saved);
+  const current=install(zip,version);
+  assert.equal(current('status').settings.creditStep,75);
+  assert.equal(current('status').daily.left,6);
+  current('configure',date,'--user-authorized','creditStep=50');
+  assert.equal(current('status').settings.creditStep,50);
+  install(previous,prior);
+  const restored=path.join(base,'restored');
+  copy(saved,restored);
+  const result=JSON.parse(run(process.execPath,[priorEntry,'status',restored],{extra}));
+  assert.equal(result.settings.creditStep,75);
+  assert.equal(result.daily.left,6);
+  run(codex,['plugin','remove',plugin],{extra});
+  run(codex,['plugin','marketplace','remove','fuel-guard-lab'],{extra});
+});
+test('uninstall removes cached code and preserves independent instructions',()=>{
+  const other=path.join(home,'AGENTS.md');
+  fs.writeFileSync(other,'Unrelated fixture instructions',{flag:'wx'});
+  run(codex,['plugin','remove',plugin]);
+  run(codex,['plugin','marketplace','remove','fuel-guard-lab']);
+  assert.equal(fs.existsSync(entry),false);
+  assert.equal(fs.readFileSync(other,'utf8'),'Unrelated fixture instructions');
+  console.log('Private data retained after removal:',fs.existsSync(path.join(data,'shadow.sqlite')));
+});
