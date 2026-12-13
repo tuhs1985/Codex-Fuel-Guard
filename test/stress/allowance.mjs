@@ -22,7 +22,7 @@ function temp(t){
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}));
   return dir;
 }
-const sample=(dir,n,at,id=root)=>observe(hook(id),{dir,now:()=>at,read:async()=>raw(n)});
+const sample=(dir,n,at,id=root)=>observe(hook(id),{dir,initialize:true,now:()=>at,read:async()=>raw(n)});
 const file=dir=>path.join(dir,'shadow.sqlite');
 function child(dir,args){
   const start=performance.now();
@@ -238,7 +238,7 @@ test('simultaneous five-hour, weekly, credit and daily crossing coalesces and su
     credits:{hasCredits:true,unlimited:false,balance}}});
   let clock=base;
   const messages=[];
-  const send=data=>observe(hook(root),{dir,now:()=>clock,read:async()=>data,
+  const send=data=>observe(hook(root),{dir,initialize:true,now:()=>clock,read:async()=>data,
     deliver:async x=>messages.push(x.hookSpecificOutput.additionalContext)});
   await send(both(50,'250.0000000001'));
   clock+=16000;

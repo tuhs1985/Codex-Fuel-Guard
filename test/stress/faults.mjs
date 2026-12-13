@@ -24,7 +24,7 @@ function setup(t){
     send(ms,data,id=root,options={}){
       time=base+ms;
       return observe({hook_event_name:'PostToolUse',session_id:id},{
-        dir,now:()=>base+ms,read:async()=>data,
+        dir,initialize:true,now:()=>base+ms,read:async()=>data,
         deliver:async msg=>messages.push(msg.hookSpecificOutput.additionalContext),...options});
     }};
 }
@@ -37,8 +37,9 @@ test('one premature weekly reset cannot poison the following valid week of telem
   await send(32000,raw(58));
   assert.equal(report().daily.used,11);
   assert.equal(report().daily.left,4);
-  assert.equal(messages.length,1);
-  assert.match(messages[0],/4 points left/);
+  assert.equal(messages.length,2);
+  assert.match(messages[0],/unavailable/);
+  assert.match(messages[1],/4 points left.*[\s\S]*restored/);
 });
 
 test('missing reset cannot erase the anchor or allow an obsolete snapshot',async t=>{
@@ -47,7 +48,9 @@ test('missing reset cannot erase the anchor or allow an obsolete snapshot',async
   await send(16000,raw(63,null));
   assert.equal(report().daily.left,null);
   await send(32000,raw(2,reset-3600));
-  assert.equal(messages.length,0);
+  assert.equal(messages.length,1);
+  assert.match(messages[0],/unavailable/);
+  assert.doesNotMatch(messages[0],/Weekly/);
   await send(48000,raw(60));
   assert.equal(report().daily.used,9);
 });
@@ -56,10 +59,13 @@ test('rolling the clock backwards cannot replay a future warning to another sess
   const {send,messages,report}=setup(t);
   await send(0,raw(10));
   await send(-60000,raw(80),peer);
-  assert.equal(messages.length,1);
+  assert.equal(messages.length,2);
+  assert.match(messages[1],/unavailable/);
+  assert.doesNotMatch(messages[1],/Weekly/);
   assert.equal(report().daily.left,null);
   await send(20000,raw(9),peer);
-  assert.equal(messages.length,2);
+  assert.equal(messages.length,3);
+  assert.match(messages[2],/Weekly[\s\S]*restored/);
 });
 
 test('reset during cache lifetime demands a new sample on the next boundary',async t=>{
@@ -140,7 +146,8 @@ test('another week on the same account still warns after premature epoch noise',
   await send(20000,raw(95,reset));
   await send(40000,raw(9,end));
   await send(130000,raw(9,reset));
-  assert.equal(messages.length,2);
+  assert.equal(messages.filter(x=>x.includes('Weekly')).length,2);
+  assert.equal(messages.filter(x=>x.includes('restored')).length,1);
   assert.equal(report().daily.used,91);
 });
 

@@ -1,0 +1,57 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash,randomUUID} from 'node:crypto';
+
+const file=dir=>path.join(dir,'daily-recovery.json');
+const digest=day=>createHash('sha256').update(JSON.stringify(day)).digest('hex');
+
+// Recipient acknowledgements are transactional in SQLite. Copy them with
+// the next accounting change, without flushing a file per cached recipient.
+function accountingDigest(day){
+  const {notified,shadowNotified,...accounting}=day;
+  return digest(accounting);
+}
+
+// Called under the same SQLite writer lock as allowance changes. Keep only
+// the daily accounting record, never quota payloads or hook inputs.
+export function restoreDay(dir,record){
+  let copy;
+  try{
+    const value=JSON.parse(fs.readFileSync(file(dir),'utf8'));
+    if(value?.day?.date&&value.digest===digest(value.day))copy=value;
+  }catch(e){
+    if(e.code!=='ENOENT'&&!(e instanceof SyntaxError))throw e;
+  }
+  if(record.day){
+    const actual=accountingDigest(record.day);
+    if((record.recoveryDigest&&record.recoveryDigest!==actual)||
+       (copy&&accountingDigest(copy.day)!==actual))throw Error('Daily recovery conflict');
+    if(!copy)delete record.recoveryDigest;
+    return;
+  }
+  if(copy){
+    const hash=accountingDigest(copy.day);
+    if(record.recoveryDigest&&record.recoveryDigest!==hash)throw Error('Daily recovery conflict');
+    record.day=copy.day;
+    record.recoveryDigest=hash;
+    record.recovered=true;
+    delete record.at; // require a new reading before exposing any balance
+  }
+}
+
+// Flush and replace before committing SQLite. A crash between the two
+// commits leaves a detectable disagreement rather than a silent refund.
+export function checkpointDay(dir,record){
+  const day=record.day;
+  if(!day)return;
+  const hash=accountingDigest(day);
+  if(hash===record.recoveryDigest)return;
+  const target=file(dir),temp=target+'.'+randomUUID();
+  try{
+    fs.writeFileSync(temp,JSON.stringify({day,digest:digest(day)}),{flag:'wx',flush:true,mode:0o600});
+    fs.renameSync(temp,target);
+    record.recoveryDigest=hash;
+  }finally{
+    if(fs.existsSync(temp))fs.unlinkSync(temp);
+  }
+}

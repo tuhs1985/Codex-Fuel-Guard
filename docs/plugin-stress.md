@@ -2,6 +2,14 @@
 
 Run `npm run test:stress` from this checkout with Node 24. Run `node --test test/*.test.mjs test/stress/*.mjs` to include regressions. The stress suite creates temporary SQLite databases, supplies synthetic readings and clocks, and uses local Node processes. It needs no model calls, signed-in account, production data, hook installation or trust changes.
 
+## 0.3.3 candidate, December 13
+
+119 tests passed, including eleven dedicated outage and recovery cases. Both packaged PowerShell probes passed in isolated profiles. Manual invocation verified the advisory failure, ledger requirement and recovery sequence, silent shadow handling and targeted synthetic delivery. The isolated handlers were untrusted. Automatic 0.3.3 execution, actual runtime delivery and reboot remain live acceptance steps.
+
+Repeated runs initially exposed a lock timeout under the 48-writer load. The candidate checkpoints accounting changes independently of receipt-only writes and yields without an extra timer sleep in the final 180 ms of lock contention. This can use additional CPU briefly under extreme contention. Five consecutive bursts and the full run delivered 288 of 288 expected notices with a worst process time of 2,097 ms. The hook budget remains 2,200 ms inside Node. PowerShell startup and real provider latency remain separate risks.
+
+A temporary SQLite backup of 0.3.0 migrated 26 recipients. With simulated matching account readings, migration and subsequent primary loss preserved baseline 69, consumption 7, available 8 and floor 54. A different account received no verified balance. Tests also cover missing identity, a revoked grant, invalid backup data, damaged SQLite, conflicting copies, total loss, retry after failed delivery, concurrent deduplication and the local date change. See [upgrade and recovery](plugin-allowance.md).
+
 ## 0.3.2 branch results, December 13
 
 The expanded suite passed 108 tests, comprising 87 normal checks and 21 stress and fault cases. Both isolated PowerShell package probes passed. The live profile remained on 0.3.0.

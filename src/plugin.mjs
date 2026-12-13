@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {setTimeout as wait} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {checkpointDay,restoreDay} from './recovery.mjs';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
@@ -87,11 +87,11 @@ async function refresh(read,end){
   }finally{clearTimeout(timer);}
 }
 
-// Let SQLite catch brief handoffs between writers without waiting for a
-// Windows timer tick. Longer waits yield and consume the same hook budget.
+// Avoid a full Windows timer tick at each writer handoff. Yield between
+// retries so in-process readers and the quota deadline can still run.
 async function acquire(db,end){
-  db.exec('PRAGMA busy_timeout=6');
-  let wal=false;
+  db.exec('PRAGMA busy_timeout=1');
+  let wal=false,fast=false;
   while(remaining(end)>0){
     try{
       // Readers can retain an old snapshot while the hook commits its
@@ -106,7 +106,13 @@ async function acquire(db,end){
     }
     catch(e){
       if(e.errcode!==5)throw e;
-      await wait(Math.min(2+Math.floor(Math.random()*9),remaining(end)));
+      // During the final handoffs a Windows sleep can cost 15 ms per
+      // writer. Briefly yield without sleeping near the deadline.
+      if(!fast&&remaining(end)<180){
+        db.exec('PRAGMA busy_timeout=0');
+        fast=true;
+      }
+      await new Promise(resolve=>setImmediate(resolve));
     }
   }
   throw Error('lock-timeout');
@@ -143,23 +149,49 @@ async function outputWithinBudget(deliver,message,end){
   }finally{clearTimeout(timer);}
 }
 
+const ledgerIssue='daily balance unverified. Reconcile with the shared ledger';
+function monitoring(record,state,now,name){
+  if(record.failed)return 'quota unavailable';
+  const d=daily(record,state,now);
+  if(d.reason==='ledger-required')return ledgerIssue;
+  if(d.status==='unknown'||(d.status==='uninitialized'&&name!=='SessionStart'))
+    return 'daily allowance unavailable';
+  const fresh=w=>w?.available&&w.seenAt<=now&&now-w.seenAt<=90000&&(!w.resetsAt||now<w.resetsAt*1000);
+  if(!fresh(state.windows['codex:10080'])||(!record.plan.weeklyOnly&&!fresh(state.windows['codex:300'])))
+    return 'quota coverage incomplete';
+}
+
+// A missing or locked database cannot store a delivery receipt. Use an
+// exclusive, recipient-specific marker when the hook directory still works.
+const outageFile=(dir,id)=>path.join(dir,'storage-'+fingerprint(id)+'.notice');
+async function storageAlert(dir,id,name,deliver,end){
+  const marker=outageFile(dir,id);
+  try{fs.writeFileSync(marker,'1',{flag:'wx'});}catch{return;}
+  try{
+    await outputWithinBudget(deliver,{hookSpecificOutput:{hookEventName:name,
+      additionalContext:'[FUEL GUARD] Storage unavailable. Verify the shared ledger before spending.'}},end);
+  }catch{try{fs.unlinkSync(marker);}catch{}}
+}
+
 export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
-  now=Date.now,budget=2200,deliver}={}){
+  now=Date.now,budget=2200,deliver,initialize=false}={}){
   const start=performance.now(),end=start+budget;
   if(!events.includes(event?.hook_event_name))return;
   if(!dir||!path.isAbsolute(dir))throw Error('Plugin data unavailable');
-  let db,phase='storage';
+  let db,identity,attempted=false,phase='storage';
   try{
     fs.mkdirSync(dir,{recursive:true});
     phase='identity';
-    const {id,sessionId}=hookIdentity(event);
+    identity=hookIdentity(event);
+    const {id,sessionId}=identity;
     localDay(now()); // Warm up ICU before taking the shared writer lock.
     phase='storage';
     db=new DatabaseSync(database(dir));
-    await acquire(db,end);
+    await acquire(db,deliver&&budget>=1000?end-45:end);
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
     const saved=db.prepare('SELECT body FROM cache WHERE id=1').get();
     const record=saved?JSON.parse(saved.body):{history:[],counts:{}};
+    restoreDay(dir,record);
     const guard=new Guard(record.state);
     const saveRecipient=sessionStore(db,guard.state,id);
     const t=now();
@@ -189,9 +221,15 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const name=event.hook_event_name;
     record.counts[name]=(record.counts[name]??0)+1;
     const advice=[];
+    phase='identity';
+    const session=guard.attach(id,'plugin','hook',null,now(),sessionId);
+    phase='storage';
     if(!record.failed){
-      guard.attach(id,'plugin','hook',null,now(),sessionId);
+      const first=!record.day;
       track(record,state,now(),name!=='SessionStart');
+      // The CLI never enables initialization. A new profile and total
+      // data loss are indistinguishable until the ledger is reconciled.
+      if(first&&record.day&&!initialize)record.day.unverified=true;
       const pending=guard.pending(id,now(),!deliver);
       const budgetNotice=dailyWarning(record,state,now(),id,!deliver);
       for(const item of budgetNotice?[...pending,budgetNotice]:pending){
@@ -203,20 +241,42 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.history=record.history.slice(-64);
       guard.acknowledge(id,pending,!deliver);
     }
+    const marker=outageFile(dir,id);
+    const storageDown=deliver&&fs.existsSync(marker);
+    if(deliver){
+      const issue=monitoring(record,state,now(),name);
+      if(issue&&(!session.monitoringDown||issue===ledgerIssue&&session.monitoringDown!==issue)&&!storageDown)
+        advice.push('[FUEL GUARD] '+issue+'. Verify spending before continuing.');
+      else if(!issue&&(session.monitoringDown||storageDown))
+        advice.push('[FUEL GUARD] Monitoring restored.');
+      else if(!issue&&record.recovered)
+        advice.push('[FUEL GUARD] Daily accounting recovered from backup. Verify the shared ledger.');
+      session.monitoringDown=issue;
+      if(!issue)delete record.recovered;
+    }
     saveRecipient();
     record.last={at:now(),event:name,recipient,cached,mode:deliver?'advisories':'shadow',elapsedMs:Math.round(performance.now()-start)};
-    db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)').run(JSON.stringify({...record,state}));
+    const put=db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)');
+    put.run(JSON.stringify({...record,state}));
     // Stage the database write before output. Failed output still rolls back.
     if(deliver&&advice.length){
+      attempted=true;
       phase='output';
       await outputWithinBudget(deliver,{hookSpecificOutput:{
         hookEventName:name,additionalContext:advice.join('\n')}},end);
       phase='storage';
     }
+    const prior=record.recoveryDigest;
+    checkpointDay(dir,record);
+    if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
     db.exec('COMMIT');
+    if(storageDown)try{fs.unlinkSync(marker);}catch{}
     return {unavailable:record.failed,advice};
   }catch(e){
     failure(dir,e.message==='lock-timeout'?'lock-timeout':phase,start);
+    db?.close();db=null;
+    if(phase==='storage'&&identity&&deliver&&!attempted&&remaining(end)>0)
+      await storageAlert(dir,identity.id,event.hook_event_name,deliver,end);
     throw e;
   }finally{db?.close();}
 }
@@ -226,7 +286,9 @@ export function changeAllowance(dir,options,now=Date.now()){
   try{
     db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
     const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    restoreDay(dir,record);
     const result=override(record,options,now);
+    checkpointDay(dir,record);
     db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(record));
     db.exec('COMMIT');
     return result;
@@ -239,10 +301,23 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
   let db;
   try{
     if(fs.existsSync(failureFile(dir)))result.lastFailure=JSON.parse(fs.readFileSync(failureFile(dir),'utf8'));
-    if(!fs.existsSync(database(dir)))return result.lastFailure?{...result,health:'unavailable'}:result;
+    if(!fs.existsSync(database(dir))){
+      if(fs.existsSync(path.join(dir,'daily-recovery.json')))
+        return {...result,health:'unavailable',recovery:'awaiting-hook',daily:{status:'unknown',left:null}};
+      return result.lastFailure?{...result,health:'unavailable'}:result;
+    }
     db=new DatabaseSync(database(dir),{readOnly:true});
     const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
     const {state,last,counts,history,failed,plan}=record;
+    try{
+      const hadDay=!!record.day;
+      restoreDay(dir,record);
+      if(!hadDay&&record.day)
+        return {...result,health:'unavailable',recovery:'awaiting-hook',daily:{status:'unknown',left:null}};
+      result.recovery=record.recoveryDigest?'backed-up':'pending';
+    }catch{
+      return {...result,health:'degraded',recovery:'conflict',daily:{status:'unknown',left:null}};
+    }
     const fresh=x=>x.available&&x.seenAt<=now&&now-x.seenAt<=90000;
     const windows=Object.values(state.windows).filter(w=>fresh(w)&&(!w.resetsAt||now<w.resetsAt*1000));
     const credits=Object.values(state.credits).filter(fresh);
@@ -252,7 +327,7 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
       weekly:coverageOf(state.windows['codex:10080']),credits:coverageOf(state.credits.codex)};
     const allowance=daily(record,state,now,id);
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
-      allowance.status==='unknown'?'degraded':
+      allowance.status==='unknown'||(record.day&&!record.recoveryDigest)?'degraded':
       result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
     return {...result,mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,

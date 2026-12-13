@@ -28,7 +28,7 @@ test('one-shot simulated crossing targets only the exact root and stores only a 
 });
 const sample=(used,balance='279')=>({rateLimits:{limitId:'codex',
   primary:{usedPercent:used,windowDurationMins:300},
-  secondary:{usedPercent:20,windowDurationMins:10080},
+  secondary:{usedPercent:20,windowDurationMins:10080,resetsAt:Math.floor(Date.now()/1000)+7200},
   credits:{balance,hasCredits:true,unlimited:false}}});
 function temporary(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fg-preview-'));
@@ -74,7 +74,7 @@ test('eight concurrent hook processes share one cold read and record once per re
     import {observe} from './src/plugin.mjs';
     import fs from 'node:fs';
     await observe({session_id:process.argv[1],hook_event_name:'PostToolUse'},{
-      dir:process.env.PLUGIN_DATA,read:async()=>{
+      initialize:true,dir:process.env.PLUGIN_DATA,read:async()=>{
         fs.appendFileSync(process.env.PLUGIN_DATA+'/reads','x');
         await new Promise(r=>setTimeout(r,650));
         return ${JSON.stringify(cold)};
@@ -122,7 +122,7 @@ test('locked database and corrupt input are diagnosable without leaking payloads
 test('doctor distinguishes missing coverage, expired data and recovery after read failure',async t=>{
   const dir=temporary(t);
   let time=Date.now();
-  const options={dir,now:()=>time};
+  const options={dir,initialize:true,now:()=>time};
   await observe(event,{...options,read:async()=>{throw Error('private')}});
   time+=16000;
   const partial=sample(10);

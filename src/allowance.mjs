@@ -55,7 +55,11 @@ function usable(state,now){
 export function track(record,state,now,work){
   const {date,timeZone}=period(record,now),w=weekly(state);
   let d=record.day;
-  if(d?.date===date&&d.account&&state.account!==d.account)d.accountConflict=true;
+  if(d?.date===date&&d.account&&state.account!==d.account){
+    // After recovery there may be no current account evidence yet.
+    if(state.account)d.accountConflict=true;
+    return;
+  }
   if(!usable(state,now)||d?.date>date)return;
   if(!d||d.date!==date){
     if(!work)return;
@@ -80,6 +84,7 @@ export function daily(record,state,now,id){
   const {date,timeZone}=period(record,now),d=record.day;
   const absent={date,timeZone,status:'uninitialized',left:null};
   if(!d||d.date<date)return absent;
+  if(d.unverified)return {...absent,status:'unknown',reason:'ledger-required'};
   if(!point(d.baseline)||!point(d.start)||!point(d.low)||d.low>d.start||
      !Number.isSafeInteger(d.carry)||d.carry<0||!Array.isArray(d.overrides)||
      d.overrides.some((o,i)=>o.date!==d.date||!validSessionId(o.issuer)||
@@ -90,7 +95,7 @@ export function daily(record,state,now,id){
   const shared=latest('shared'),thread=latest('thread');
   const limit=Math.max(shared?.limit??15,thread?.limit??0);
   const used=d.carry+d.start-d.low;
-  const valid=!record.failed&&date===d.date&&!d.accountConflict&&usable(state,now)&&
+  const valid=!record.failed&&date===d.date&&!d.accountConflict&&(!d.account||state.account===d.account)&&usable(state,now)&&
     d.seen===weekly(state).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
   const left=valid?Math.max(0,limit-used):null;
   return {date,timeZone,status:!valid?'unknown':left===0?'limit-reached':'active',
@@ -104,7 +109,10 @@ export function override(record,options,now){
   let {limit}=options;
   if(!validSessionId(issuer)||authorized!==true||date!==period(record,now).date||
     !['shared','thread'].includes(scope))throw Error('Explicit authorization, granting thread, current budget date and scope required');
-  const current=daily(record,record.state,now,issuer);
+  // Only an explicit ledger import may inspect and promote provisional usage.
+  const importing=options.operation==='reconcile'&&record.day?.unverified;
+  const candidate=importing?{...record,day:{...record.day,unverified:false}}:record;
+  const current=daily(candidate,record.state,now,issuer);
   if(current.left===null)throw Error('Fresh daily accounting required');
   if(floor!==undefined){
     if(!point(floor)||limit!==undefined||revoke||floor>record.day.low)throw Error('Invalid weekly floor');
@@ -112,9 +120,10 @@ export function override(record,options,now){
   }
   if(options.operation==='reconcile'){
     const {baseline,used,reset}=options,d=record.day;
-    if(!point(baseline)||!Number.isSafeInteger(used)||used<current.used||used>200||
+    if(!point(baseline)||!Number.isSafeInteger(used)||used<current.used||used>200||used<baseline-d.low||
       !Number.isSafeInteger(reset)||Math.abs(reset-d.reset)>60||
       (d.reconciled&&baseline!==d.baseline))throw Error('Inconsistent ledger, reset mismatch or refund');
+    delete d.unverified;
     d.carry+=used-current.used;
     d.baseline=baseline;
     d.reconciled={issuer,at:now,used,reset};

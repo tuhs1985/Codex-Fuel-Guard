@@ -22,7 +22,7 @@ function setup(t){
   return {dir,raw,at:time=>clock=time,report:(id=root)=>doctor(dir,clock,id),
     async send(data,id=root,event='PostToolUse'){
       clock+=16000;
-      return observe({session_id:id,hook_event_name:event},{dir,now,read:async()=>data});
+      return observe({session_id:id,hook_event_name:event},{dir,initialize:true,now,read:async()=>data});
     },
     change:options=>changeAllowance(dir,{issuer:root,date:'2026-12-13',scope:'thread',authorized:true,...options},clock)};
 }

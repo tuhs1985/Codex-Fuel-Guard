@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
-// Never rebuild in the marketplace registered by the live 0.2.x trial.
+// Keep the candidate separate from every previously registered marketplace.
 const advisories=process.argv.includes('--advisories');
-const root=fileURLToPath(new URL(advisories?'../.local/plan-advisories/':'../.local/plan-shadow/',import.meta.url));
+export const root=fileURLToPath(new URL(advisories?'../.local/rc-0.3.3-advisories/':'../.local/rc-0.3.3-shadow/',import.meta.url));
 const plugin=path.join(root,'plugins/fuel-guard-preview');
 function json(file,value){
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -16,7 +16,7 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version:'0.3.2',description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
+  name:'fuel-guard-preview',version:'0.3.3',description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
@@ -25,7 +25,7 @@ for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
     statusMessage:advisories?'Fuel Guard preview (advisories)':'Fuel Guard preview (shadow)'}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
-for(const file of ['plugin','allowance','core','credits','protocol','discovery']){
+for(const file of ['plugin','recovery','allowance','core','credits','protocol','discovery']){
   fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(plugin,file+'.mjs'));
 }
 console.log(root);
