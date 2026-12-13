@@ -55,6 +55,11 @@ for(const dir of cwds)fs.mkdirSync(dir);
 const commands=new Map();
 try{
   await rpc.connect();
+  const listing=await rpc.rpc('skills/list',{cwds,forceReload:true});
+  for(const project of listing.data){
+    const names=project.skills.filter(s=>s.pluginId===pluginId&&s.enabled).map(s=>s.name.split(':').at(-1)).sort();
+    assert.deepEqual(names,['fuel-configure','fuel-doctor','fuel-override','fuel-status']);
+  }
   const {data}=await rpc.rpc('hooks/list',{cwds});
   assert.equal(data.length,2);
   for(const project of data){
@@ -93,7 +98,7 @@ console.log('One targeted simulated crossing. Manual handler invocation only. No
 
 // Exercise the installed package with a cached failure, then a verified
 // fresh sample. No signed-in account or network access is needed.
-env.PLUGIN_DATA=path.join(lab,'outage');
+env.PLUGIN_DATA=path.join(lab,'plugins','data','fuel-guard-preview-fuel-guard-lab');
 const seed=payload('fixture-seed','PostToolUse');
 await observe(seed,{dir:env.PLUGIN_DATA,read:async()=>{throw Error('fixture')}});
 const check=text=>{
@@ -119,6 +124,25 @@ run(process.execPath,[entry,'reconcile',env.PLUGIN_DATA,date,'69','7',String(res
 check(/Monitoring restored/);
 assert.equal(doctor(env.PLUGIN_DATA).daily.left,8);
 console.log('Packaged outage, ledger reconciliation and recovery passed.');
+const cli=(...args)=>JSON.parse(run(process.execPath,[entry,args[0],'--profile',...args.slice(1)]));
+const checkup=cli('status','--hooks');
+assert.equal(checkup.daily.left,8);
+assert.equal(checkup.hooks.status,'attention');
+assert.equal(checkup.hooks.handlers.length,3);
+assert.ok(checkup.hooks.handlers.every(h=>h.status==='review-required'));
+assert.equal(cli('doctor').health,'healthy');
+for(const args of [['configure',date,'dailyLimit=80'],['override',date,'thread','20'],['reconcile',date,'69','7',String(reset)]]){
+  const denied=spawnSync(process.execPath,[entry,args[0],'--profile',...args.slice(1)],{env,windowsHide:true,timeout:5000});
+  assert.equal(denied.status,1);
+}
+assert.equal(cli('status').daily.left,8);
+cli('configure',date,'--user-authorized','creditStep=50');
+assert.equal(cli('status').settings.creditStep,50);
+cli('override',date,'thread','20','--user-authorized');
+assert.equal(cli('status').daily.left,13);
+cli('override',date,'thread','revoke','--user-authorized');
+assert.equal(cli('status').daily.left,8);
+console.log('Four registered skills, scoped CLI and missing authorization checks passed.');
 const missing=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','$env:ProgramFiles=$env:PLUGIN_DATA; '+commands.get('posttooluse')],{
   input:'{}',encoding:'utf8',windowsHide:true,env:{...env,ProgramFiles:lab},timeout:5000});
 assert.notEqual(missing.status,0);

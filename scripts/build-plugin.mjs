@@ -18,7 +18,7 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version,description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
+  name:'fuel-guard-preview',version,skills:'./skills/',description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
@@ -27,7 +27,8 @@ for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
     statusMessage:advisories?'Fuel Guard preview (advisories)':'Fuel Guard preview (shadow)'}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
-for(const file of ['plugin','recovery','settings','allowance','core','credits','protocol','discovery']){
+for(const file of ['plugin','recovery','diagnostics','settings','allowance','core','credits','protocol','discovery']){
   fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(plugin,file+'.mjs'));
 }
+fs.cpSync(new URL('../skills/',import.meta.url),path.join(plugin,'skills'),{recursive:true});
 console.log(root);

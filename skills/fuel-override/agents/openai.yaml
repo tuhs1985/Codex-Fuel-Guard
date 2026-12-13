@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fuel Override"
+  short_description: "Manage authorized daily extensions"
+  default_prompt: "Use $fuel-override to review a requested spending override."
+policy:
+  allow_implicit_invocation: false

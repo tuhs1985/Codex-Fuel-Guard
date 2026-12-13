@@ -22,8 +22,8 @@
 
 ## 4. v0.6.0 user workflows
 
-- [ ] 4.1 Package status, configuration, override and doctor skills. Exercise each on a disposable profile and verify unauthorized changes fail.
-- [ ] 4.2 Document and test sandbox denial, failed quota reads, disabled hooks and recovery. Confirm diagnostics distinguish stale observations from healthy operation.
+- [x] 4.1 Package status, configuration, override and doctor skills. Exercise each on a disposable profile and verify unauthorized changes fail.
+- [x] 4.2 Document and test sandbox denial, failed quota reads, disabled hooks and recovery. Confirm diagnostics distinguish stale observations from healthy operation.
 
 ## 5. v0.7.0 private alpha
 

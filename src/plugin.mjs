@@ -4,6 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {checkpointDay,restoreDay} from './recovery.mjs';
+import {summary,inspectHooks,storageReason} from './diagnostics.mjs';
 import {settings,configure,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
@@ -361,11 +362,16 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
     return {...result,settings:settings(record.day),mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket})=>({minutes,remaining,bucket})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
-  }catch{return {...result,health:'storage-unavailable'};}
+  }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}
   finally{db?.close();}
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  if(process.argv[3]==='--profile'){
+    const home=process.env.CODEX_HOME||path.join(process.env.USERPROFILE,'.codex');
+    if(!path.isAbsolute(home))throw Error('Absolute Codex home required');
+    process.argv[3]=path.join(home,'plugins','data','fuel-guard-preview-fuel-guard-lab');
+  }
   if(process.argv[2]==='configure'){
     const [dir,date,flag,...args]=process.argv.slice(3);
     if(flag!=='--user-authorized')throw Error('Explicit --user-authorized required');
@@ -373,7 +379,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       issuer:process.env.CODEX_THREAD_ID,authorized:true,changes:parseChanges(args)})));
   }else if(process.argv[2]==='reconcile'){
     const [dir,date,baseline,used,reset,...tail]=process.argv.slice(3);
-    const low=tail[0]?.startsWith('--low=')?Number(tail.shift().slice(6)):undefined;
+    const low=/^--low=\d+$/.test(tail[0])?Number(tail.shift().slice(6)):undefined;
     const [flag,...extra]=tail;
     if(![baseline,used,reset].every(n=>/^\d+$/.test(n))||extra.length||flag!=='--from-ledger')throw Error('Explicit --from-ledger required');
     console.log(JSON.stringify(changeAllowance(dir,{issuer:process.env.CODEX_THREAD_ID,date,
@@ -381,15 +387,20 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       used:Number(used),reset:Number(reset)}),null,2));
   }else if(process.argv[2]==='override'){
     const [dir,date,scope,value,flag,...extra]=process.argv.slice(3);
-    if(extra.length||flag!=='--user-authorized')throw Error('Explicit --user-authorized required');
+    if(extra.length||flag!=='--user-authorized'||!/(?:^revoke$|^(?:floor=)?\d+$)/.test(value))throw Error('Explicit --user-authorized required');
     const options={issuer:process.env.CODEX_THREAD_ID,date,scope,authorized:true,
       ...(value==='revoke'?{revoke:true}:/^floor=\d+$/.test(value)?{floor:Number(value.slice(6))}:{limit:Number(value)})};
     console.log(JSON.stringify(changeAllowance(dir,options),null,2));
   }else if(process.argv[2]==='arm-test'){
     armTest(process.argv[3],process.env.CODEX_THREAD_ID);
-  }else if(process.argv[2]==='doctor'){
+  }else if(['doctor','status'].includes(process.argv[2])){
     const data=process.argv[3]||process.env.PLUGIN_DATA;
-    console.log(JSON.stringify(doctor(data?path.resolve(data):undefined),null,2));
+    const report=doctor(data?path.resolve(data):undefined);
+    const result=process.argv[2]==='status'?summary(report):report;
+    if(process.argv[4]==='--hooks')result.hooks=await inspectHooks();
+    console.log(JSON.stringify(result,null,2));
+  }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
+    throw Error('Unknown command. Use status, doctor, configure, reconcile, override or arm-test.');
   }else{
     const start=performance.now();
     const dir=process.env.PLUGIN_DATA;

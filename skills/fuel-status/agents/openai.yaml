@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fuel Status"
+  short_description: "Show current quota and daily usage"
+  default_prompt: "Use $fuel-status to check my allowance."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fuel Doctor"
+  short_description: "Check hook trust and monitoring health"
+  default_prompt: "Use $fuel-doctor to diagnose my Fuel Guard installation."
+policy:
+  allow_implicit_invocation: true

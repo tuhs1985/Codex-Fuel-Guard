@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fuel Configure"
+  short_description: "Set profile-wide warning preferences"
+  default_prompt: "Use $fuel-configure to review my Fuel Guard preferences."
+policy:
+  allow_implicit_invocation: false

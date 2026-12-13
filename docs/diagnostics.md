@@ -1,0 +1,26 @@
+# Check monitoring without spending quota
+
+The installed skills are fuel-status, fuel-doctor, fuel-configure and fuel-override. Invoke them from the skill picker. Configuration and temporary extensions require explicit requests. Review executable hook commands separately in Settings → Hooks. Trust the intended installation only.
+
+For a direct check use the paths in [settings](settings.md) and run the following from the affected project.
+
+```powershell
+node $entry status --profile
+node $entry status --profile --hooks
+```
+
+The second command asks a short-lived local Codex app-server for hooks/list. It does not start a turn or change trust. In the user interface make sure the selected project and profile match. The more detailed `doctor --profile` output can contain local grant history and thread identifiers. Do not post raw output to a public issue.
+
+| Symptom | Next step |
+|---|---|
+| hooks missing, duplicate, disabled or review-required | Inspect this profile's installations and Settings → Hooks. Enable only the intended version. |
+| hooks unverified | Check the installed Codex App location and normal local permissions. No assumption about trust is possible. |
+| storage-unavailable with access-or-open-denied | Retry the same read-only command in ordinary Windows PowerShell through the normal permission flow. SQLite may need WAL sidecars even on reads. Never start a second monitor. |
+| busy | Retry after the current operation. Preserve SQLite and both sidecars. |
+| invalid-data, conflict or unreadable | Stop writes and preserve the profile. Review the independent ledger and [recovery procedure](settings.md). |
+| unobserved | Confirm profile and trust. Use a normal task and check the next hook. Running doctor alone cannot create an observation. |
+| fresh observation, unavailable reader | Check sign-in and quota access. A later successful hook can report recovery. |
+| stale observation, healthy account | This thread may be idle or have no eligible events, while another refreshed the account. Confirm using the affected thread. |
+| recovery pending | A verified work event is needed to establish the daily recovery file. |
+
+The maximum observed gap includes idle time. The runtime mode stays unknown on this build. A written output is not proof of receipt. Sandbox tests cover access error classification, real SQLite contention and corrupt data. Disposable profile tests exercise the installed commands without model calls. No automated test grants trust or infers conversational authorization.

@@ -1,0 +1,12 @@
+---
+name: fuel-doctor
+description: Diagnose missing Fuel Guard warnings, hook trust, stale quota, storage or data recovery problems without changing configuration.
+---
+
+# Fuel Doctor
+
+On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
+
+Run `& $node $entry status --profile --hooks` in the affected project. Report hook registration, trust, shared coverage, recipient freshness and recovery separately. If needed inspect `doctor --profile` locally for lastFailure. Omit thread IDs, grants and private history from reports. A trusted hook can be idle. A recent account sample may come from another chat.
+
+If storage reports access-or-open-denied, retry the read-only status command in ordinary Windows through the normal permission flow. Never initialize a second database or overwrite damaged state. On conflict preserve SQLite, its WAL and daily-recovery.json for review. For missing or disabled handlers ask the user to review the installed version and trust settings. Never grant trust yourself. A recorded output does not prove the model acted on it.
