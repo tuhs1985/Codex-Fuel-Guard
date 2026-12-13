@@ -220,7 +220,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const recipient=fingerprint(id);
     const name=event.hook_event_name;
     record.counts[name]=(record.counts[name]??0)+1;
-    const advice=[];
+    const advice=[],thresholds=[];
     phase='identity';
     const session=guard.attach(id,'plugin','hook',null,now(),sessionId);
     phase='storage';
@@ -236,6 +236,8 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         const {key,threshold}=item;
         const text=quotaAdvice(item,state,record.plan);
         advice.push(text);
+        const window=state.windows[key];
+        thresholds.push({key,threshold,...(window?{belowBy:Math.max(0,threshold-window.remaining)}:{})});
         record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
       }
       record.history=record.history.slice(-64);
@@ -254,6 +256,16 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       session.monitoringDown=issue;
       if(!issue)delete record.recovered;
     }
+    // Committed only if the output callback succeeds. A pipe write is
+    // evidence of output, never of model receipt or action.
+    const trace=session.trace??={maxHookGapMs:0};
+    if(trace.at<=t)trace.maxHookGapMs=Math.max(trace.maxHookGapMs,t-trace.at);
+    trace.at=Math.max(trace.at??0,t);
+    if(deliver&&thresholds.length){
+      trace.lastWarning={at:t,thresholds,output:'written',receipt:'unverified',
+        sampleGapMs:trace.sample<=state.lastSample?state.lastSample-trace.sample:null};
+    }
+    if(!record.failed)trace.sample=state.lastSample;
     saveRecipient();
     record.last={at:now(),event:name,recipient,cached,mode:deliver?'advisories':'shadow',elapsedMs:Math.round(performance.now()-start)};
     const put=db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)');
@@ -325,6 +337,13 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
       !fresh(x)?'stale':x.resetsAt&&now>=x.resetsAt*1000?'expired':'fresh';
     const coverage={fiveHour:plan?.weeklyOnly&&!failed&&fresh({available:true,seenAt:state.lastSample})?'not-applicable':coverageOf(state.windows['codex:300']),
       weekly:coverageOf(state.windows['codex:10080']),credits:coverageOf(state.credits.codex)};
+    // No verified hook field for Astra Persistent Mode in the qualified build.
+    // Goal status, thread lifetime and reasoning effort are not substitutes.
+    const trace=id&&db.prepare("SELECT 1 FROM sqlite_schema WHERE name='recipients'").get()&&
+      db.prepare('SELECT body FROM recipients WHERE id=?').get(id);
+    const seen=trace?JSON.parse(trace.body).trace:null;
+    result.observation={...seen,runtimeMode:'unknown',
+      status:!seen?'unobserved':seen.at>now||now-seen.at>90000?'stale':'fresh'};
     const allowance=daily(record,state,now,id);
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
       allowance.status==='unknown'||(record.day&&!record.recoveryDigest)?'degraded':

@@ -8,12 +8,12 @@
 
 ## 2. Persistent Mode investigation across milestones
 
-- [ ] 2.1 Compare supported schema and redacted ordinary versus persistent hook fields. Record model, build and mode evidence. Test missing metadata returns unknown.
-- [ ] 2.2 Inventory supported time, quota, checkpoint and interruption controls. Document caller permissions and whether plugins can invoke them. Leave unproven controls disabled.
-- [ ] 2.3 Replay a 24-hour hook gap, delayed output and a 21% to 4% crossing. Assert stale reporting, one urgent warning on fresh data, correct recipient and zero monitoring turns.
-- [ ] 2.4 Replay overlapping workers, restarts, context compaction, weekly reset and local midnight. Check balances, expiry, revoked grants, pending work and duplicate suppression.
-- [ ] 2.5 During separately authorized persistent work, compare a targeted synthetic warning with an ordinary run. Record maximum hook gaps, elapsed time to receipt, shared overshoot and actual checkpoint behavior. Verify unrelated recipients stay quiet. Mark unavailable evidence unverified.
-- [ ] 2.6 Produce a versioned compatibility matrix distinguishing invocation, output, receipt and response. Review the release copy against it and reject unproven hard-cap claims.
+- [x] 2.1 Compare supported schema and redacted ordinary versus persistent hook fields. Record model, build and mode evidence. Test missing metadata returns unknown.
+- [x] 2.2 Inventory supported time, quota, checkpoint and interruption controls. Document caller permissions and whether plugins can invoke them. Leave unproven controls disabled.
+- [x] 2.3 Replay a 24-hour hook gap, delayed output and a 21% to 4% crossing. Assert stale reporting, one urgent warning on fresh data, correct recipient and zero monitoring turns.
+- [x] 2.4 Replay overlapping workers, restarts, context compaction, weekly reset and local midnight. Check balances, expiry, revoked grants, pending work and duplicate suppression.
+- [x] 2.5 During separately authorized persistent work, compare a targeted synthetic warning with an ordinary run. Record maximum hook gaps, elapsed time to receipt, shared overshoot and actual checkpoint behavior. Verify unrelated recipients stay quiet. Mark unavailable evidence unverified.
+- [x] 2.6 Produce a versioned compatibility matrix distinguishing invocation, output, receipt and response. Review the release copy against it and reject unproven hard-cap claims.
 
 ## 3. v0.5.0 settings and migration
 

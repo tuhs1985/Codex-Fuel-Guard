@@ -1,0 +1,35 @@
+# Persistent Mode and delivery evidence
+
+## Qualification matrix
+
+Windows 11 x64, desktop 26.1209.4107.0, CLI 0.167.0-alpha.3.2, Node 24.17.0. Rows distinguish observation from inference. The target is [GPT-6.3 Astra Persistent Mode](https://openai.com/index/introducing-gpt-6-3-astra/). The request to use that mode is not proof that the client selected it.
+
+| Run | Hook invocation | Output | Confirmed agent receipt | Checkpoint or stop |
+|---|---|---|---|---|
+| Earlier installed 0.3.3, mode and model unknown | Automatic prompt and tool events | Synthetic crossing | Matching receipt before and after daemon retirement | Test only |
+| Private alpha, ordinary disposable profile | Registered commands invoked manually | Target matched, peer quiet | Unverified | Unverified |
+| Private alpha, controlled 24-hour gap | Simulated tool events | One urgent advisory, delayed sink | Unverified | Unverified |
+| Private alpha, confirmed Astra Persistent Mode | No verified session | Unknown | Unknown | Unknown |
+
+## Runtime boundary
+
+The local experimental app-server JSON schemas were regenerated in a disposable CODEX_HOME. HookStartedNotification identifies the thread, turn and hook run. TurnStartParams allows an open-ended effort string. Persistent approval and persistent thread fields describe other features. No verified Persistent Mode signal was found for the three subscribed hooks. The redacted fixture comparison exercises session_id, optional agent_id and hook_event_name with and without model and effort hints. Unknown stays unknown. No raw prompt, tool payload or entire hook event belongs in evidence.
+
+| Interface | Available to | Limit |
+|---|---|---|
+| account/rateLimits/read | Signed-in local account reader | Shared balance only |
+| ThreadGoalSetParams.tokenBudget | Authorized client with a thread ID | Goal tokens, no verified weekly floor or wall-time budget |
+| TurnSteerParams | Client addressing a loaded thread and expected active turn | No established link from this helper to the desktop turn |
+| TurnInterruptParams | Authorized client with thread and turn IDs | No verified plugin authority or cancellation of external jobs |
+| ThreadCompactStartParams | Client requesting context compaction | No durable handoff guarantee |
+| PreModelRequest and PostModelRequest | Diagnostic hooks | [Hook documentation](https://learn.chatgpt.com/docs/hooks) excludes blocking or context injection |
+
+The package uses no goal mutations, steering, interruption or monitoring turns. No enforced spending or time limit is claimed. A user may request a durable handoff. Preserve task requirements, branch and commit, relevant source hashes, candidates, check results, native task IDs and independently running operations. Reconcile these operations before any retry.
+
+## Measurements and repeat procedure
+
+Run `node --test test/persistence.test.mjs`. Fake time advances 86,400,000 ms between samples. A 21% to 4% jump skips two stages and ends one shared point below 5%. The sink waits 25 ms. Timing of the actual crossing inside the gap is unknown. A separate targeted synthetic fixture produces a digest at 42,000 ms, suppresses peer and duplicate attempts and expires after five minutes. This measures fixture issuance, not a model response. A second case reopens SQLite, interleaves worker and parent readings across reset and local midnight, and checks that compaction events trigger no polling.
+
+For live qualification, use an authorized task on a disposable profile in each mode. Record explicit client selection, build, model, pseudonymous recipient, hook count and timestamps. Use the same synthetic crossing and an unrelated control. Compare the code acknowledged in the intended chat with the stored digest locally. Record acknowledgement time minus arming time, observed action, pending operations and observed shared threshold undershoot separately. Never force a real drop. Leave a missing measurement unknown. Do not label a mode supported based on a successful handler exit.
+
+Doctor's observation is recipient-specific. It shows elapsed gaps between committed hooks including idle periods. Sample gaps reflect readings seen by that recipient. No bound exists for unobserved intervals. A healthy shared reader cannot establish another thread's hook activity. A handler write may be retried after a crash before commit.
