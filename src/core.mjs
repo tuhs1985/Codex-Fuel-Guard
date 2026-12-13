@@ -168,7 +168,10 @@ export class Guard {
     if (parsed.account && s.account && parsed.account !== s.account) {
       s.windows = {};
       s.credits = {};
-      for (const session of Object.values(s.sessions)) session.delivered = {};
+      for (const session of Object.values(s.sessions)) {
+        session.delivered = {};
+        delete session.shadowDelivered;
+      }
     }
     if (parsed.account) s.account = parsed.account;
     s.lastSample = at;
@@ -184,6 +187,13 @@ export class Guard {
     }
     for (const w of parsed.windows) {
       let old = s.windows[w.key];
+      // Keep the last known epoch as an anchor until it actually expires.
+      // Otherwise a single future timestamp can suppress all later good data.
+      if (old?.resetsAt && (!w.resetsAt ||
+          (w.resetsAt > old.resetsAt + 60 && at < old.resetsAt * 1000))) {
+        old.available = false;
+        continue;
+      }
       // A delayed prior window must never replace a newer epoch.
       if (old?.resetsAt && w.resetsAt && w.resetsAt < old.resetsAt - 60)
         continue;
@@ -264,9 +274,10 @@ export class Guard {
     };
     return this.state.sessions[id];
   }
-  pending(id, now = Date.now()) {
-    const session = this.state.sessions[id];
+  pending(id, now = Date.now(), shadow = false) {
+    let session = this.state.sessions[id];
     if (!session) return [];
+    if (shadow) session = {...session, delivered: session.shadowDelivered ?? {}};
     const quotaEvents = Object.values(this.state.windows)
       .filter(
         (w) =>
@@ -286,9 +297,11 @@ export class Guard {
       }));
     return [...quotaEvents,...pendingCredits(this.state.credits,session,this.config,now,advisoryPolicy)];
   }
-  acknowledge(id, events) {
+  acknowledge(id, events, shadow = false) {
     const s = this.state.sessions[id];
-    if (s) for (const e of events) s.delivered[e.key] = e.id;
+    if (!s) return;
+    const receipts = shadow ? (s.shadowDelivered ??= {}) : s.delivered;
+    for (const e of events) receipts[e.key] = e.id;
   }
   prune(now = Date.now()) {
     for (const [id, s] of Object.entries(this.state.sessions))

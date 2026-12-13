@@ -87,24 +87,60 @@ async function refresh(read,end){
   }finally{clearTimeout(timer);}
 }
 
-// SQLite never waits synchronously for another writer. Each retry consumes
-// the same budget as the quota request, leaving time for commit and exit.
+// Let SQLite catch brief handoffs between writers without waiting for a
+// Windows timer tick. Longer waits yield and consume the same hook budget.
 async function acquire(db,end){
+  db.exec('PRAGMA busy_timeout=6');
+  let wal=false;
   while(remaining(end)>0){
     try{
       // Readers can retain an old snapshot while the hook commits its
       // acknowledgement. Retry initial conversion before emitting anything.
-      const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
-      if(mode!=='wal')throw Error('Local WAL storage required');
+      if(!wal){
+        const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
+        if(mode!=='wal')throw Error('Local WAL storage required');
+        wal=true;
+      }
       db.exec('BEGIN IMMEDIATE');
       return;
     }
     catch(e){
       if(e.errcode!==5)throw e;
-      await wait(Math.min(30,remaining(end)));
+      await wait(Math.min(2+Math.floor(Math.random()*9),remaining(end)));
     }
   }
   throw Error('lock-timeout');
+}
+
+// Migrate the original embedded map in the writer transaction. Only load
+// and rewrite the current recipient on subsequent hooks.
+function sessionStore(db,state,id){
+  db.exec('CREATE TABLE IF NOT EXISTS recipients(id TEXT PRIMARY KEY, seen INTEGER, body TEXT)');
+  const put=db.prepare('INSERT OR REPLACE INTO recipients VALUES(?,?,?)');
+  if(Object.keys(state.sessions).length){
+    db.exec(`INSERT OR REPLACE INTO recipients(id,seen,body)
+      SELECT key,json_extract(value,'$.lastSeen'),value
+      FROM json_each((SELECT body FROM cache WHERE id=1),'$.state.sessions')`);
+  }
+  state.sessions={};
+  const row=db.prepare('SELECT body FROM recipients WHERE id=?').get(id);
+  if(row)state.sessions[id]=JSON.parse(row.body);
+  return ()=>{
+    const current=state.sessions[id];
+    if(current)put.run(id,current.lastSeen,JSON.stringify(current));
+    state.sessions={};
+  };
+}
+
+async function outputWithinBudget(deliver,message,end){
+  const ms=remaining(end);
+  if(!ms)throw Error('output-timeout');
+  let timer;
+  try{
+    await Promise.race([deliver(message),new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('output-timeout')),ms);
+    })]);
+  }finally{clearTimeout(timer);}
 }
 
 export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
@@ -117,6 +153,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     fs.mkdirSync(dir,{recursive:true});
     phase='identity';
     const {id,sessionId}=hookIdentity(event);
+    localDay(now()); // Warm up ICU before taking the shared writer lock.
     phase='storage';
     db=new DatabaseSync(database(dir));
     await acquire(db,end);
@@ -124,22 +161,28 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const saved=db.prepare('SELECT body FROM cache WHERE id=1').get();
     const record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     const guard=new Guard(record.state);
+    const saveRecipient=sessionStore(db,guard.state,id);
     const t=now();
-    const cached=!!record.at&&t>=record.at&&t-record.at<15000&&
+    const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
+      record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
+    const cached=!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
       localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
       try{
         const raw=await refresh(read,end);
-        guard.update(raw,now());
+        const observed=now();
+        if(observed<=guard.state.lastSample)throw Error('clock-regression');
+        guard.update(raw,observed);
         record.plan=detectPlan(raw);
-        guard.prune();
         record.failed=false;
       }catch(e){
         record.failed=true;
-        failure(dir,e.message==='quota-timeout'?'quota-timeout':'quota-read',start);
+        failure(dir,['quota-timeout','clock-regression'].includes(e.message)?e.message:'quota-read',start);
       }
       record.at=now();
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
+      db.prepare('DELETE FROM recipients WHERE seen < ?').run(t-30*86400000);
+      guard.prune(t);
     }
     const state=guard.state;
     const recipient=fingerprint(id);
@@ -149,8 +192,8 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(!record.failed){
       guard.attach(id,'plugin','hook',null,now(),sessionId);
       track(record,state,now(),name!=='SessionStart');
-      const pending=guard.pending(id,now());
-      const budgetNotice=dailyWarning(record,state,now(),id);
+      const pending=guard.pending(id,now(),!deliver);
+      const budgetNotice=dailyWarning(record,state,now(),id,!deliver);
       for(const item of budgetNotice?[...pending,budgetNotice]:pending){
         const {key,threshold}=item;
         const text=quotaAdvice(item,state,record.plan);
@@ -158,13 +201,18 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
       }
       record.history=record.history.slice(-64);
-      guard.acknowledge(id,pending);
+      guard.acknowledge(id,pending,!deliver);
     }
+    saveRecipient();
     record.last={at:now(),event:name,recipient,cached,mode:deliver?'advisories':'shadow',elapsedMs:Math.round(performance.now()-start)};
     db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)').run(JSON.stringify({...record,state}));
     // Stage the database write before output. Failed output still rolls back.
-    if(deliver&&advice.length)await deliver({hookSpecificOutput:{
-      hookEventName:name,additionalContext:advice.join('\n')}});
+    if(deliver&&advice.length){
+      phase='output';
+      await outputWithinBudget(deliver,{hookSpecificOutput:{
+        hookEventName:name,additionalContext:advice.join('\n')}},end);
+      phase='storage';
+    }
     db.exec('COMMIT');
     return {unavailable:record.failed,advice};
   }catch(e){
@@ -202,10 +250,12 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
       !fresh(x)?'stale':x.resetsAt&&now>=x.resetsAt*1000?'expired':'fresh';
     const coverage={fiveHour:plan?.weeklyOnly&&!failed&&fresh({available:true,seenAt:state.lastSample})?'not-applicable':coverageOf(state.windows['codex:300']),
       weekly:coverageOf(state.windows['codex:10080']),credits:coverageOf(state.credits.codex)};
+    const allowance=daily(record,state,now,id);
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
+      allowance.status==='unknown'?'degraded':
       result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,mode:last.mode??'shadow',health,plan,daily:daily(record,state,now,id),coverage,last,counts,history,sample:state.lastSample,
+    return {...result,mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket})=>({minutes,remaining,bucket})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch{return {...result,health:'storage-unavailable'};}

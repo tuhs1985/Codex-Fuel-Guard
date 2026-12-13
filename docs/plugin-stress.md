@@ -1,6 +1,20 @@
 # Shared allowance stress battery
 
-Run `npm run test:stress` from this checkout with Node 24. Run `node --test test/*.test.mjs test/stress/allowance.mjs` to include regressions. The stress suite creates temporary SQLite databases, supplies synthetic readings and clocks, and uses local Node processes. It needs no model calls, signed-in account, production data, hook installation or trust changes.
+Run `npm run test:stress` from this checkout with Node 24. Run `node --test test/*.test.mjs test/stress/*.mjs` to include regressions. The stress suite creates temporary SQLite databases, supplies synthetic readings and clocks, and uses local Node processes. It needs no model calls, signed-in account, production data, hook installation or trust changes.
+
+## 0.3.2 branch results, December 13
+
+The expanded suite passed 108 tests, comprising 87 normal checks and 21 stress and fault cases. Both isolated PowerShell package probes passed. The live profile remained on 0.3.0.
+
+The previous branch timed out 14 of 48 competing writers with 5,000 retained sessions and one simulated 1,400 ms refresh. With separate recipient rows, cached calendar formatters, bulk migration and shorter lock handoffs, three repeated bursts plus the combined run delivered all 192 expected warnings. The combined run measured 2,105 ms p95 and 2,151 ms maximum. Burst times include local Node process launch. They exclude PowerShell startup and real provider delays. This is a measured operating point, not a guaranteed limit.
+
+The fault suite checks premature and missing reset IDs, valid data after reset noise, cache expiry during a weekly rollover, future samples after clock rollback, partial account changes, separate shadow and live receipts, output stalls, invalid spending counters, overlapping grants and migration failure. A stalled output releases the transaction and allows retry. A write already in progress can still finish late, so duplicate output is possible after a timeout or process loss. When a known account changes during the day the budget stays unknown. Identity changes without provider identifiers cannot be established.
+
+## Storage upgrade and rollback
+
+Before deploying, pause preview activity and make a consistent SQLite backup using the SQLite backup API. Keep the prior package and a record of the current daily usage and grants. The first successful hook migrates embedded session records to the recipients table in the same transaction as the new observation. A rollback during migration leaves the embedded map available for retry. Shared quota and daily state stay in the cache row. Do not run different versions against the same data directory concurrently.
+
+For downgrade, pause hooks, preserve the newer database separately and restore the pre-upgrade backup alongside the old package. Older versions cannot read the new recipient table. Reconcile the current day's actual spending and confirmed grants before relying on the restored ledger. Never use an older snapshot to recover allowance.
 
 ## Checks and acceptance criteria
 

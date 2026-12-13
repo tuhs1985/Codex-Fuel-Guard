@@ -41,7 +41,7 @@ function child(dir,args){
   });
 }
 
-async function worker({id,n,at,action}){
+async function worker({id,n,at,action,delay=350}){
   const dir=process.env.PLUGIN_DATA;
   const delivered=[];
   try{
@@ -51,7 +51,7 @@ async function worker({id,n,at,action}){
       await observe(hook(id),{dir,now:()=>at,read:async()=>{
         if(action==='crash')process.exit(23);
         fs.appendFileSync(path.join(dir,'reads'),'x');
-        await wait(350);
+        await wait(delay);
         return raw(n);
       },deliver:async x=>delivered.push(x.hookSpecificOutput.additionalContext)});
     }
@@ -195,6 +195,30 @@ test('calendar boundaries across UTC offsets, half-hour DST and repeated hours',
       }
     }
   }finally{process.env.TZ=original;}
+});
+
+test('5,000 retained sessions, 48 contenders and a slow refresh preserve all daily warnings',async t=>{
+  const dir=temp(t);
+  await sample(dir,69,base);
+  const db=new DatabaseSync(file(dir));
+  try{
+    const rec=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    const g=new Guard(rec.state);
+    for(let i=1;i<5000;i++)g.attach('history-'+i,'plugin','hook',null,base);
+    db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(rec));
+  }finally{db.close();}
+  const at=base+20000;
+  const rows=await Promise.all(Array.from({length:48},(_,i)=>child(dir,{
+    id:'history-'+(i+1),n:54,at,delay:1400})));
+  const times=rows.map(r=>r.ms).sort((a,b)=>a-b);
+  const failed=rows.filter(r=>r.error);
+  console.log({retained:5000,contenders:48,p95:times[45],max:times.at(-1),failures:failed.length,
+    reasons:[...new Set(failed.map(r=>r.error))]});
+  assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
+  assert.equal(doctor(dir,at).daily.left,0);
+  assert.equal(failed.length,0);
+  assert.equal(rows.filter(r=>r.delivered.length===1).length,48);
+  assert.ok(times.at(-1)<3000);
 });
 
 test('cache straddling midnight expires shared and thread overrides before the first new prompt',async t=>{

@@ -1,8 +1,20 @@
 import {validSessionId,advisoryPolicy} from './core.mjs';
 
-const localZone=()=>new Intl.DateTimeFormat().resolvedOptions().timeZone;
+// Hooks are short-lived. Reuse the same formatter across cache, ledger and
+// warning checks while allowing a new process or explicit TZ change to rebind.
+let cachedZone,envZone;
+const calendars=new Map();
+function localZone(){
+  if(!cachedZone||envZone!==process.env.TZ){
+    envZone=process.env.TZ;
+    cachedZone=new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+  return cachedZone;
+}
 export function localDay(at,timeZone=localZone()){
-  return new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
+  if(!calendars.has(timeZone))calendars.set(timeZone,
+    new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}));
+  return calendars.get(timeZone).format(at);
 }
 
 // Hold the original period until both calendars have advanced. Travelling
@@ -43,6 +55,7 @@ function usable(state,now){
 export function track(record,state,now,work){
   const {date,timeZone}=period(record,now),w=weekly(state);
   let d=record.day;
+  if(d?.date===date&&d.account&&state.account!==d.account)d.accountConflict=true;
   if(!usable(state,now)||d?.date>date)return;
   if(!d||d.date!==date){
     if(!work)return;
@@ -50,7 +63,6 @@ export function track(record,state,now,work){
       start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{}};
     return;
   }
-  if(d.account&&state.account!==d.account){d.accountConflict=true;return;}
   d.account??=state.account;
   if(d.accountConflict||w.seenAt<=d.seen)return;
   if(Math.abs(w.resetsAt-d.reset)>60){
@@ -68,6 +80,12 @@ export function daily(record,state,now,id){
   const {date,timeZone}=period(record,now),d=record.day;
   const absent={date,timeZone,status:'uninitialized',left:null};
   if(!d||d.date<date)return absent;
+  if(!point(d.baseline)||!point(d.start)||!point(d.low)||d.low>d.start||
+     !Number.isSafeInteger(d.carry)||d.carry<0||!Array.isArray(d.overrides)||
+     d.overrides.some((o,i)=>o.date!==d.date||!validSessionId(o.issuer)||
+       !['shared','thread'].includes(o.scope)||o.revision!==i+1||
+       (o.limit!==null&&(!point(o.limit)||o.limit<=15))))
+    return {...absent,status:'unknown',reason:'invalid-daily-state'};
   const latest=scope=>d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
   const shared=latest('shared'),thread=latest('thread');
   const limit=Math.max(shared?.limit??15,thread?.limit??0);
@@ -111,13 +129,15 @@ export function override(record,options,now){
   return daily(record,record.state,now,issuer);
 }
 
-export function dailyWarning(record,state,now,id){
+export function dailyWarning(record,state,now,id,shadow=false){
   const d=daily(record,state,now,id);
   if(d.left===null||d.left>5)return;
   const threshold=d.left===0?0:d.left<=2?2:5;
-  const prior=record.day.notified[id];
-  if(prior?.revision===d.revision&&prior.threshold<=threshold)return;
-  record.day.notified[id]={revision:d.revision,threshold};
+  const receipts=shadow?(record.day.shadowNotified??={}):record.day.notified;
+  const prior=receipts[id];
+  if(prior?.threshold<=threshold&&(prior.limit===d.limit||
+     (prior.limit===undefined&&prior.revision===d.revision)))return;
+  receipts[id]={revision:d.revision,threshold,limit:d.limit};
   const action=threshold===0?'Preserve state and ask for explicit authorization before further spending.':
     threshold===2?'Checkpoint before substantial work.':'Avoid expanding scope.';
   return {key:'daily',threshold,text:'[FUEL GUARD] Shared daily allowance '+d.left+

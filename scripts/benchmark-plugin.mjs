@@ -20,9 +20,10 @@ for(const session_id of ['benchmark-one','benchmark-two']){
   const elapsed=Math.round(performance.now()-start);
   const db=new DatabaseSync(path.join(dir,'shadow.sqlite'),{readOnly:true});
   const {state,failed}=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+  const session=db.prepare('SELECT id FROM recipients WHERE id=?').get(session_id);
   db.close();
   assert.equal(failed,false,'Quota reader unavailable');
-  assert.ok(state.sessions[session_id]);
+  assert.ok(session);
   assert.ok(state.lastSample>0);
   if(sample)assert.equal(state.lastSample,sample);
   console.log({cached:!!sample,elapsed,windows:Object.values(state.windows).filter(w=>w.available).map(w=>[w.minutes,w.remaining]),
