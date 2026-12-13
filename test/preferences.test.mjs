@@ -35,6 +35,7 @@ test('fresh profiles do not acquire a daily limit at setup or rollover',async t=
   assert.equal(report().daily.status,'disabled');
   assert.equal(report().daily.left,null);
   assert.equal(report().settings.dailyLimit,null);
+  assert.equal(report().windows[0].resetsAt,reset);
   assert.equal(sent.filter(x=>x.includes('points left')).length,0);
   assert.throws(()=>change({limit:20}));
 });

@@ -20,6 +20,11 @@ const other=JSON.stringify({hooks:{SessionStart:[{hooks:[{type:'command',command
 const outside=path.join(lab,'hooks.json');
 fs.writeFileSync(outside,other);
 let source=marketplace;
+if(process.argv.includes('--package')){
+  source=path.join(lab,'release unpacked');
+  fs.mkdirSync(source);
+  run('tar.exe',['-xf',path.resolve(process.argv[process.argv.indexOf('--package')+1]),'-C',source]);
+}
 if(process.argv.includes('--archive')){
   const zip=path.join(lab,'distribution.zip');
   run('tar.exe',['-a','-cf',zip,'-C',marketplace,'.']);
@@ -127,6 +132,7 @@ console.log('Packaged outage, ledger reconciliation and recovery passed.');
 const cli=(...args)=>JSON.parse(run(process.execPath,[entry,args[0],'--profile',...args.slice(1)]));
 const checkup=cli('status','--hooks');
 assert.equal(checkup.daily.left,8);
+assert.equal(checkup.windows[0].resetsAt,reset);
 assert.equal(checkup.hooks.status,'attention');
 assert.equal(checkup.hooks.handlers.length,3);
 assert.ok(checkup.hooks.handlers.every(h=>h.status==='review-required'));

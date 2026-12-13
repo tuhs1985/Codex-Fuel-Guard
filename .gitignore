@@ -1,5 +1,6 @@
 research/
 protocol/generated/
 .local/
+dist/
 node_modules/
 *.log

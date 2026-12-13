@@ -13,12 +13,19 @@ function json(file,value){
   fs.writeFileSync(file,JSON.stringify(value,null,2));
 }
 json(path.join(root,'.agents/plugins/marketplace.json'),{
-  name:'fuel-guard-lab',plugins:[{name:'fuel-guard-preview',
+  name:'fuel-guard-lab',interface:{displayName:'Fuel Guard'},plugins:[{name:'fuel-guard-preview',
     source:{source:'local',path:'./plugins/fuel-guard-preview'},
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version,skills:'./skills/',description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
+  name:'fuel-guard-preview',version,skills:'./skills/',
+  interface:{
+    displayName:advisories?'Fuel Guard':'Fuel Guard (shadow)',
+    shortDescription:'Local Codex quota warnings',
+    longDescription:'See shared quota and credit warnings at existing task boundaries. Optional daily pacing follows your local calendar. Windows desktop with Node.js 24. Advisory only.',
+    brandColor:'#128478',composerIcon:'./assets/icon.png',logo:'./assets/logo.png'
+  },
+  description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
@@ -31,4 +38,5 @@ for(const file of ['plugin','recovery','diagnostics','settings','allowance','cor
   fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(plugin,file+'.mjs'));
 }
 fs.cpSync(new URL('../skills/',import.meta.url),path.join(plugin,'skills'),{recursive:true});
+fs.cpSync(new URL('../assets/',import.meta.url),path.join(plugin,'assets'),{recursive:true});
 console.log(root);

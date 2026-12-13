@@ -27,6 +27,6 @@
 
 ## 5. v0.7.0 private alpha
 
-- [ ] 5.1 Prepare listing assets, installation guide, privacy and licensing review. Scan the archive for local paths, credentials, receipts and user data.
-- [ ] 5.2 Compare community submission rules, review practices and installer permissions. Record eligibility uncertainties without external contact or submission.
-- [ ] 5.3 Run the retained suite and package probes, record restart and reboot evidence or explicit gaps, and produce an unpublished candidate with checksums and a compatibility report.
+- [x] 5.1 Prepare listing assets, installation guide, privacy and licensing review. Scan the archive for local paths, credentials, receipts and user data.
+- [x] 5.2 Compare community submission rules, review practices and installer permissions. Record eligibility uncertainties without external contact or submission.
+- [x] 5.3 Run the retained suite and package probes, record restart and reboot evidence or explicit gaps, and produce an unpublished candidate with checksums and a compatibility report.

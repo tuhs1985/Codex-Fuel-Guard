@@ -1,41 +1,35 @@
-# Codex Fuel Guard 0.3.3
+# Fuel Guard 0.7.0 · Windows private alpha
 
-Fuel Guard is a Windows-first Codex plugin. It checks account quota at existing session, prompt and tool boundaries. It uses the installed Codex app-server and local SQLite storage without a background daemon, additional API key or monitoring turns.
+![Fuel Guard](assets/icon.png)
 
-**Current release** · [v0.3.3](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3)
+Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in account at session start, prompt submission and tool completion. A tool-free stretch can pass a threshold before there is an opportunity to warn. No daemon, monitoring inference or separate API key is required.
 
-**Retired Windows daemon** · [Original source and installers](https://github.com/tuhs1985/Codex-Fuel-Guard/tree/archive/original-daemon)
+**Private evaluation only.** The [published 0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains current. Keep evaluation separate from an existing installation. The original daemon is archived.
 
-## Install on Windows
+## Install from the ZIP
 
-Use Node.js 24, PowerShell and a signed-in Codex App with local marketplace and command hook support. Tested with Codex CLI 0.167.0-alpha.3.2. Extract the release source to a stable directory. Run these commands there for a new installation. If Codex is absent from PATH, invoke the installed codex.exe by its full path.
+1. Use Windows 11 x64 with standard Node.js 24 under Program Files and the Codex desktop app signed in. The CLI used for testing was 0.167.0-alpha.3.2. Review [privacy](PRIVACY.md) before installation.
+2. Compare `Get-FileHash .\fuel-guard-0.7.0-windows.zip -Algorithm SHA256` with your trusted copy of the supplied checksum. Extract the whole archive into a permanent local folder. Open PowerShell there.
+3. Register the extracted directory and install the plugin. If Codex is absent from PATH use the call operator with its full executable path.
 
 ```powershell
-node scripts/build-plugin.mjs --advisories
-codex plugin marketplace add (Resolve-Path .local/rc-0.3.3-advisories).Path
+codex plugin marketplace add (Resolve-Path .).Path
 codex plugin add fuel-guard-preview@fuel-guard-lab
 ```
 
-The local build records your Node executable path. Keep the generated marketplace in place. The plugin retains its original preview identifier for data continuity. In Codex Settings → Hooks, review and trust SessionStart, UserPromptSubmit and PostToolUse. Use a normal task to check that hooks run automatically. No attach command is needed.
+4. In Settings → Hooks review SessionStart, UserPromptSubmit and PostToolUse for Fuel Guard. Each runs the packaged plugin.mjs through the standard Node.js installation. Approve only the expected commands. Start a new task and use **fuel-status**. Use **fuel-doctor** if handlers are missing or data is stale.
 
-Already installed? Back up the database and follow the [upgrade checklist](docs/plugin-allowance.md#controlled-upgrade-checklist) before changing versions. Avoid two writers on the same database. If moving from the archived daemon, verify the plugin first and check the old uninstall manifest for prior hook and startup entries before restoring shared files.
+The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. Direct archive upload through the desktop picker is unverified. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
 
-## Verify the allowance
+## Choose your policy
 
-```powershell
-$homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
-$entry = "$homeDir\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.3.3\plugin.mjs"
-$data = "$homeDir\plugins\data\fuel-guard-preview-fuel-guard-lab"
-node $entry doctor $data
-```
+- Included five-hour and weekly windows use 20%, 10% and 5% warnings by default. Recognized weekly-only Pro accounts receive weekly guidance. Credit notifications follow 25-credit steps.
+- Shared daily guidance is optional on new profiles. Use **fuel-configure** to change thresholds or enable a local-day limit. A new or lost profile cannot infer earlier spending. Reconcile with independent evidence before relying on today's budget.
+- Use **fuel-override** for explicit, temporary shared or thread extensions. Quota is shared across consumers. These readings cannot establish how much one task cost.
+- Warnings are advisory. [Persistent Mode delivery](docs/compatibility.md) requires separate qualification. A silent hook cannot warn about its own absence.
 
-Look for a recent hook in advisories mode, fresh weekly coverage and a backed-up daily record. If a sandbox reports storage-unavailable, retry the same read-only command in ordinary Windows PowerShell. If hooks never run, check trust and the recorded Node path.
+See [settings and migration](docs/settings.md), [diagnostics](docs/diagnostics.md) and [notices](NOTICES.md).
 
-- Included allowance warnings fire at 20%, 10% and 5% for reported five-hour and weekly windows. Recognized weekly-only Pro plans use weekly pacing guidance. Credit notices follow 25-credit steps.
-- The default shared daily allowance is 15 weekly percentage points across the profile, with notices at 5, 2 and 0 points left. The host's local calendar controls rollover. These are shared observations, not per-task costs.
-- A new profile or loss of both accounting copies requires [ledger reconciliation](docs/plugin-allowance.md#midday-migration) or a new local day. Never infer a fresh budget from missing data. See [overrides and recovery](docs/plugin-allowance.md) for explicit grants and revocation.
-- Monitoring is advisory. Long model requests can overshoot thresholds before the next hook. A disabled hook cannot report its own outage.
+## Source checkout
 
-## Development
-
-Run `node --test test/*.test.mjs test/stress/*.mjs` from the checkout. The [validation record](docs/plugin-stress.md) covers contention, data loss, recovery and live delivery. Use isolated profiles for package probes. Keep live databases, receipts and local backups out of Git.
+Run `node --test test/*.test.mjs test/stress/*.mjs` and `node scripts/package.mjs --advisories` on Windows. Test the resulting archive with `node scripts/probe-plugin.mjs --advisories --package dist/fuel-guard-0.7.0-windows.zip`. Disposable profiles use synthetic data. The release ZIP contains only the installable catalog, plugin and user documentation.

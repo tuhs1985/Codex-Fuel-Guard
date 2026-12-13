@@ -360,7 +360,7 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
       result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
     return {...result,settings:settings(record.day),mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
-      windows:failed?[]:windows.map(({minutes,remaining,bucket})=>({minutes,remaining,bucket})),
+      windows:failed?[]:windows.map(({minutes,remaining,bucket,resetsAt})=>({minutes,remaining,bucket,resetsAt})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}
   finally{db?.close();}

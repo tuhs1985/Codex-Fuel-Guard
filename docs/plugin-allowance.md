@@ -1,4 +1,6 @@
-# Plugin allowance and warning policy, 0.3.3
+# Historical policy for 0.3.3
+
+For the private alpha use [settings and migration](settings.md). The original build paths, defaults and sample commands below apply only to the v0.3.3 tag.
 
 This branch uses local calendar days and one shared SQLite record in the Codex profile's PLUGIN_DATA directory. This is a local monitor. Other devices and other Codex profiles do not share its lock or overrides. Observed declines include every consumer of the same weekly allowance. They cannot establish task costs.
 
