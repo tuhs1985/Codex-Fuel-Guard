@@ -1,115 +1,41 @@
-# Codex Fuel Guard
+# Codex Fuel Guard 0.3.3
 
-**Environment repair validated:** the September 9 investigation confirmed different backing token and hook files at identical AppData paths in ordinary Windows versus Codex tool contexts. The installation now uses `C:\AI\Projects\.codex-fuel-guard-rober`. A coordinated reboot verified automatic Windows startup, fresh quota, and synthetic warning delivery in this task; the user also confirmed successful attach and synthetic warning delivery in the second task after reboot. See [validation evidence and limitations](docs/environment-repair.md).
+Fuel Guard is a Windows-first Codex plugin. It checks account quota at existing session, prompt and tool boundaries. It uses the installed Codex app-server and local SQLite storage without a background daemon, additional API key or monitoring turns.
 
-A Windows-first, per-user quota watchdog for Codex. One local Node.js daemon reads real account limits through the installed `codex app-server`; trusted global hooks deliver compact warnings inside existing work. Normal monitoring uses **no model inference**.
+**Current release** · [v0.3.3](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3)
 
-The IOC was tested with Windows 11 x64, Node **24.17.0**, Codex CLI **0.153.4**, and native Codex App **26.901.6511.0**. A synthetic warning reached the running native App agent through `PostToolUse` developer context. See [validation](docs/validation.md).
+**Retired Windows daemon** · [Original source and installers](https://github.com/tuhs1985/Codex-Fuel-Guard/tree/archive/original-daemon)
 
-## Install
+## Install on Windows
 
-Requires Windows PowerShell, Node.js 22 or later, and an installed, signed-in Codex executable. Discovery checks a valid configured path, App-managed binaries, then PATH. Run installation/startup from ordinary Windows. No npm dependencies, API key, or administrator account is required. For this migrated machine, use the canonical paths in the environment repair notes; the legacy AppData examples below describe the original installation.
-
-```powershell
-node --test test/*.test.mjs
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-Review and trust the two **Codex Fuel Guard** hooks in **Codex App Settings → Hooks**, or CLI `/hooks`. Trust is tied to the hook definition; Codex requires review again if that definition changes. The installer does not bypass trust or grant permissions.
-
-Open a new terminal for the updated user PATH, or use the absolute launcher immediately:
+Use Node.js 24, PowerShell and a signed-in Codex App with local marketplace and command hook support. Tested with Codex CLI 0.167.0-alpha.3.2. Extract the release source to a stable directory. Run these commands there for a new installation. If Codex is absent from PATH, invoke the installed codex.exe by its full path.
 
 ```powershell
-& "$env:LOCALAPPDATA\CodexFuelGuard\bin\fuel-guard.cmd" doctor
-& "$env:LOCALAPPDATA\CodexFuelGuard\bin\fuel-guard.cmd" attach
+node scripts/build-plugin.mjs --advisories
+codex plugin marketplace add (Resolve-Path .local/rc-0.3.3-advisories).Path
+codex plugin add fuel-guard-preview@fuel-guard-lab
 ```
 
-Inside Codex, `attach` takes `CODEX_THREAD_ID` from the session. Outside Codex, supply an explicit `--thread ID --cwd PATH`. Directory guessing is intentionally disabled.
+The local build records your Node executable path. Keep the generated marketplace in place. The plugin retains its original preview identifier for data continuity. In Codex Settings → Hooks, review and trust SessionStart, UserPromptSubmit and PostToolUse. Use a normal task to check that hooks run automatically. No attach command is needed.
 
-## Global behavior
+Already installed? Back up the database and follow the [upgrade checklist](docs/plugin-allowance.md#controlled-upgrade-checklist) before changing versions. Avoid two writers on the same database. If moving from the archived daemon, verify the plugin first and check the old uninstall manifest for prior hook and startup entries before restoring shared files.
 
-Installation adds a short, idempotent managed section to `%USERPROFILE%\.codex\AGENTS.md` (or the selected `CODEX_HOME`) telling substantive sessions to run the absolute `attach` command. Existing instructions are preserved. Project instructions remain free to add detail.
-
-Two entries are merged into global `hooks.json`: `PostToolUse` and `UserPromptSubmit`. A hook identifies its session from Codex's input, registers it, and returns pending warnings as `additionalContext`. Empty checks produce no output and make no hosted request. Idle sessions receive their warning on their next ordinary prompt/tool boundary; the guard does not wake them.
-
-The per-user Startup folder launches the helper hidden at login. `start` and `attach` are idempotent; a loopback listener enforces a single daemon for the installation. The hook fast path never starts a daemon. If startup is disabled or the daemon crashes, the next substantive session's `attach` restores it. Guard failure does not block work.
-
-## Warning policy
-
-**Fuel Guard is advisory.** An explicit user decision to continue, use available credits, or ignore a Fuel Guard recommendation is authorized by the policy embedded in every notice. Low or exhausted included allowance alone never requires stopping. Checkpoint/handoff preparation does not end authorized work. Actual provider/runtime denials and independent platform restrictions still apply.
-
-| Remaining | Guidance |
-| --- | --- |
-| 20% | Recommendation: avoiding unnecessary scope expansion may conserve allowance. |
-| 10% | Recommendation: prioritizing completion and preparing a checkpoint if uncertain may conserve allowance. |
-| 5% | Recommendation: limiting unnecessary scope and preserving a durable restart/handoff state may be prudent if pausing. |
-| 0% included allowance | Advisory exhaustion state; additional execution capacity may still be available. It does not impose a mandatory stop or add an extra threshold notification. |
-
-The same policy applies independently to 300-minute and 10,080-minute windows, across the account's returned quota buckets. Weekly limits can bind first. Missing windows are unavailable, never interpreted as zero.
-
-When Codex reports credit availability as booleans, notices state that observation without claiming credits were purchased or guaranteeing execution. Otherwise capacity stays unknown. See [authority semantics, exact examples, and validation](docs/advisory-policy.md).
-
-Credit balances are tracked separately, with advisory notices at downward crossings of **0, 25, 50, 75, ...** credits. A task can follow your instruction to checkpoint at 250 using the 250-credit notice. `fuel-guard status` shows the reported balance and freshness. Missing balances remain unknown. See [credit boundary behavior and rollout](docs/credit-balance.md).
-
-Each threshold fires once per crossing. Recovery of at least three percentage points above a threshold for two successive samples rearms it. A later reset epoch rearms only after the previous reset time has passed. A steep drop coalesces crossed thresholds into the most urgent warning; sessions receive only the latest pending warning per window. Starting below a threshold produces one catch-up warning. State survives daemon restarts.
-
-Copy `config.example.json` to `%LOCALAPPDATA%\CodexFuelGuard\config.json` to customize thresholds, hysteresis, and cadence. An optional `codexPath` selects an executable; it does not modify `CODEX_CLI_PATH`. Restart Fuel Guard after config changes.
-
-## Commands
+## Verify the allowance
 
 ```powershell
-fuel-guard start
-fuel-guard status
-fuel-guard attach                       # inside Codex
-fuel-guard check                        # explicit fallback; not a monitoring loop
-fuel-guard doctor
-fuel-guard detach --thread THREAD_ID
-fuel-guard stop
-fuel-guard uninstall
+$homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
+$entry = "$homeDir\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.3.3\plugin.mjs"
+$data = "$homeDir\plugins\data\fuel-guard-preview-fuel-guard-lab"
+node $entry doctor $data
 ```
 
-`status` returns JSON with remaining percentages, reset Unix timestamps (seconds), freshness, and registered sessions. `doctor` adds actual Codex version, hook trust/enablement, discovery errors, and the most recent hook health record. See [troubleshooting](docs/troubleshooting.md).
+Look for a recent hook in advisories mode, fresh weekly coverage and a backed-up daily record. If a sandbox reports storage-unavailable, retry the same read-only command in ordinary Windows PowerShell. If hooks never run, check trust and the recorded Node path.
 
-## App-server-bound CLI
-
-If using a deliberately exposed local CLI app-server:
-
-```powershell
-# Separate terminal: start your Codex server; keep the default approval policy.
-codex app-server --listen ws://127.0.0.1:4500
-# Another terminal: use that server for your interactive session.
-codex --remote ws://127.0.0.1:4500
-# Inside that session:
-fuel-guard attach --endpoint ws://127.0.0.1:4500
-```
-
-Fuel Guard verifies the explicit thread is loaded and its cwd matches. It reads the current turn and sends only `turn/steer`, with `expectedTurnId`. Idle or incompatible turns retain their warning. A disconnected server is retried. Hooks can still provide a safe delivery opportunity; acknowledgments suppress duplicates.
-
-The native App's stdio server is private to the App. A separate quota reader cannot see its loaded tasks. Fuel Guard does not patch, replace, intercept, or proxy App binaries. The CLI WebSocket transport is experimental, loopback-only, and appropriate only on a trusted local machine. Native App protection uses hooks.
-
-## Limits and safety
-
-This is warning infrastructure, not a guarantee against exhaustion. Native App warnings require a supported tool/prompt boundary. Long tool-free reasoning, long-running tools, disconnected telemetry, disabled/untrusted hooks, and unsupported tool paths can delay delivery. See [architecture and delivery semantics](docs/architecture.md).
-
-Fuel Guard never redeems reset credits, changes models, interrupts turns, approves permissions, starts monitoring turns, reads authentication files, or exports telemetry. Codex itself uses its existing account authentication and network to read quota. Only quota fields, a hashed account identifier, and minimal local session/delivery state are retained.
-
-## Uninstall and rollback
-
-```powershell
-fuel-guard uninstall
-# Or from this repository:
-powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1
-```
-
-The uninstaller stops Fuel Guard, removes its launcher and user PATH entry, removes only its instruction section and hook handlers, and restores exact original shared bytes when there are no intervening edits. Later unrelated edits are preserved. Backups, user configuration, and unknown files remain under `%LOCALAPPDATA%\CodexFuelGuard`; no recursive deletion is performed. Codex's own trust records remain inert after hook removal.
-
-For a damaged shared file, review backups before restoring it; blindly restoring an old whole file could erase subsequent changes. Re-run the installer from a known-good checkout to reinstall. See [installation and rollback details](docs/installation.md).
+- Included allowance warnings fire at 20%, 10% and 5% for reported five-hour and weekly windows. Recognized weekly-only Pro plans use weekly pacing guidance. Credit notices follow 25-credit steps.
+- The default shared daily allowance is 15 weekly percentage points across the profile, with notices at 5, 2 and 0 points left. The host's local calendar controls rollover. These are shared observations, not per-task costs.
+- A new profile or loss of both accounting copies requires [ledger reconciliation](docs/plugin-allowance.md#midday-migration) or a new local day. Never infer a fresh budget from missing data. See [overrides and recovery](docs/plugin-allowance.md) for explicit grants and revocation.
+- Monitoring is advisory. Long model requests can overshoot thresholds before the next hook. A disabled hook cannot report its own outage.
 
 ## Development
 
-```powershell
-node --test test/*.test.mjs
-.\scripts\capture-protocol.ps1
-```
-
-All repeatable tests use fake servers or isolated temporary state. The optional `node scripts/live-hook-test.mjs --run` starts **one bounded inference turn** for supervised validation and is never invoked by the daemon or normal tests. [Protocol notes](docs/protocol.md) describe the captured schemas and upgrade procedure.
+Run `node --test test/*.test.mjs test/stress/*.mjs` from the checkout. The [validation record](docs/plugin-stress.md) covers contention, data loss, recovery and live delivery. Use isolated profiles for package probes. Keep live databases, receipts and local backups out of Git.

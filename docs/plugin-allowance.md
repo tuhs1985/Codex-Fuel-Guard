@@ -1,4 +1,4 @@
-# Plugin allowance and warning policy, 0.3.3 candidate
+# Plugin allowance and warning policy, 0.3.3
 
 This branch uses local calendar days and one shared SQLite record in the Codex profile's PLUGIN_DATA directory. This is a local monitor. Other devices and other Codex profiles do not share its lock or overrides. Observed declines include every consumer of the same weekly allowance. They cannot establish task costs.
 
@@ -10,7 +10,7 @@ Run from the plugin checkout with Node 24 on Windows.
     node scripts/probe-plugin.mjs
     node scripts/probe-plugin.mjs --advisories
 
-The probes build separate .local/rc-0.3.3-shadow and .local/rc-0.3.3-advisories marketplaces and install into throwaway profiles. Neither writes the 0.2.2 .local/plugin-market source. Both use the same plugin ID. Never point the probe at a signed-in profile. The shadow build records warnings silently except for explicitly armed tests. The advisory build emits context only at existing hook boundaries and retries a failed output write on a later eligible event. A successful stdout write cannot prove model consumption. The installed Windows guard and Obsidian procedure remain authoritative until a separate rollout.
+The probes build separate .local/rc-0.3.3-shadow and .local/rc-0.3.3-advisories marketplaces and install into throwaway profiles. Neither writes the 0.2.2 .local/plugin-market source. Both use the same plugin ID. Never point the probe at a signed-in profile. The shadow build records warnings silently except for explicitly armed tests. The advisory build emits context only at existing hook boundaries and retries a failed output write on a later eligible event. A successful stdout write cannot prove model consumption. The plugin is the current monitor. Keep your independent spending ledger for verification.
 
 ## What the plugin monitors
 
@@ -33,7 +33,7 @@ The daily-recovery.json file in PLUGIN_DATA holds the day's counters, account bi
 
 ## Commands
 
-Use only a test data directory with branch code until rollout. Use the actual granting thread's CODEX_THREAD_ID. Commands never infer identity from a directory. The examples use a hypothetical date and require explicit authorization for the chosen scope.
+Use the installed plugin entry point for live data and a separate data directory for development. Use the actual granting thread's CODEX_THREAD_ID. Commands never infer identity from a directory. The examples use a hypothetical date and require explicit authorization for the chosen scope.
 
     node src/plugin.mjs doctor DATA_DIR
     node src/plugin.mjs override DATA_DIR 2026-12-13 thread 20 --user-authorized
@@ -54,10 +54,10 @@ This requires a fresh reading, matching date and reset, and cannot reduce record
 ## Controlled upgrade checklist
 
 1. Run the full suite and both probes. For the 0.3.0 rehearsal run `node scripts/rehearse-plugin.mjs ABSOLUTE_SQLITE_PATH` away from midnight or a weekly reset. The source opens read-only. SQLite backup creates a temporary private copy, substitutes a fixture account binding and simulates migration, loss and a different account. The temporary copy is removed on exit.
-2. Keep the Windows daemon, global hooks and independent ledger active. Record the live baseline, spent points, reset and valid grants. Pause preview hooks, back up SQLite consistently using its backup API and retain the exact old package. Never mix writers from both plugin versions.
+2. Preserve your independent ledger. If upgrading from the original daemon, retire its startup and hooks after confirming plugin delivery. Record the live baseline, spent points, reset and valid grants. Pause preview hooks, back up SQLite consistently using its backup API and retain the exact old package. Never mix writers from both plugin versions.
 3. Install the staged advisory build only during the approved window. Review trust for all three handlers. Check that doctor reports backed-up after a real work event, verify the ledger and both project receipts, and confirm one targeted synthetic receipt with another recipient silent. Check again after a restart and local midnight.
 4. Roll back if identity, accounting, health or delivery differs. Pause preview activity, preserve the entire candidate data directory separately, and restore the prior build with the matching pre-upgrade SQLite backup in a clean preview data directory. Reconcile intervening usage and permissions against the independent ledger before relying on it.
 
 ## Earlier validation (0.3.0 development)
 
-87 tests passed on Windows. Fixtures exercised Berlin and New York midnights, daylight-saving boundaries, travel, reset jitter, missing telemetry, concurrent sessions, scoped grants, revocation, migration and warning delivery failure. Isolated PowerShell probes validated both packaging modes. The read-only live sample reported prolite with weekly and credit data and no five-hour window. Plus is fixture-tested. Live advisory activation remains untested.
+87 tests passed on Windows. Fixtures exercised Berlin and New York midnights, daylight-saving boundaries, travel, reset jitter, missing telemetry, concurrent sessions, scoped grants, revocation, migration and warning delivery failure. Isolated PowerShell probes validated both packaging modes. The read-only live sample reported prolite with weekly and credit data and no five-hour window. Plus is fixture-tested. See the [release validation](plugin-stress.md) for subsequent live results.

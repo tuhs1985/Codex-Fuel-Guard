@@ -2,7 +2,13 @@
 
 Run `npm run test:stress` from this checkout with Node 24. Run `node --test test/*.test.mjs test/stress/*.mjs` to include regressions. The stress suite creates temporary SQLite databases, supplies synthetic readings and clocks, and uses local Node processes. It needs no model calls, signed-in account, production data, hook installation or trust changes.
 
-## 0.3.3 candidate, December 13
+## 0.3.3 live cutover, December 13
+
+On Windows with Codex CLI 0.167.0-alpha.3.2, all three plugin hooks were trusted and enabled across two checked directories. An automatic prompt event and tool events were recorded. A targeted synthetic 21% to 20% warning reached the intended chat before and after daemon retirement. Both receipt hashes matched. Weekly readings agreed and the shared baseline, spending and floor survived migration. Only the three plugin handlers remained, with no old process, listener or startup entry. A reboot was not tested for this release.
+
+The test totals below include the retired daemon suites at the time of testing. All 99 retained tests passed in the release tree. The isolated advisory package probe passed, and all seven runtime modules matched the installed files byte for byte.
+
+## 0.3.3 pre-release checks, December 13
 
 119 tests passed, including eleven dedicated outage and recovery cases. Both packaged PowerShell probes passed in isolated profiles. Manual invocation verified the advisory failure, ledger requirement and recovery sequence, silent shadow handling and targeted synthetic delivery. The isolated handlers were untrusted. Automatic 0.3.3 execution, actual runtime delivery and reboot remain live acceptance steps.
 

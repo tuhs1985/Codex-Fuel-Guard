@@ -1,14 +1,14 @@
 {
   "name": "codex-fuel-guard",
-  "version": "0.1.0",
+  "version": "0.3.3",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:stress": "node --test test/stress/*.mjs",
-    "start": "node src/cli.mjs start"
+    "build": "node scripts/build-plugin.mjs --advisories"
   }
 }
