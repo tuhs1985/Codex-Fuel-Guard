@@ -11,7 +11,13 @@ import {AppServer} from '../src/protocol.mjs';
 
 const root=fileURLToPath(new URL('../.local/',import.meta.url));
 const lab=fs.mkdtempSync(path.join(root,'isolated-'));
-const executable=discoverCodex({env:{LOCALAPPDATA:path.join(process.env.USERPROFILE,'AppData','Local'),PATH:''}});
+const executable=discoverCodex();
+if(process.argv.includes('--clean')){
+  process.env.USERPROFILE=path.join(lab,'Test User');
+  process.env.LOCALAPPDATA=path.join(process.env.USERPROFILE,'AppData','Local');
+  fs.mkdirSync(process.env.LOCALAPPDATA,{recursive:true});
+  assert.equal(discoverCodex(),executable,'Clean test requires the desktop CLI on PATH');
+}
 const env={...process.env,CODEX_HOME:lab,PLUGIN_DATA:path.join(lab,'test-data')};
 const run=(exe,args,input)=>execFileSync(exe,args,{env,input,encoding:'utf8',windowsHide:true,timeout:10000});
 const install=(...args)=>JSON.parse(run(executable,['plugin',...args,'--json']));
@@ -122,7 +128,7 @@ await observe(seed,{dir:env.PLUGIN_DATA,read:async()=>({rateLimits:{limitId:'cod
 check(/Monitoring restored/);
 const date=doctor(env.PLUGIN_DATA).daily.date;
 env.CODEX_THREAD_ID='fixture-seed';
-assert.equal(doctor(env.PLUGIN_DATA).daily.status,'disabled');
+assert.equal(doctor(env.PLUGIN_DATA).daily.status,'unconfigured');
 run(process.execPath,[entry,'configure',env.PLUGIN_DATA,date,'--user-authorized','dailyLimit=15']);
 check(/shared ledger/);
 run(process.execPath,[entry,'reconcile',env.PLUGIN_DATA,date,'69','7',String(reset),'--from-ledger']);
@@ -134,6 +140,10 @@ const checkup=cli('status','--hooks');
 assert.equal(checkup.daily.left,8);
 assert.equal(checkup.windows[0].resetsAt,reset);
 assert.equal(checkup.hooks.status,'attention');
+if(process.argv.includes('--clean')){
+  assert.equal(checkup.hooks.cliVersion,run(executable,['--version']).trim().split(' ').at(-1));
+  console.log('Clean profile CLI',checkup.hooks.cliVersion);
+}
 assert.equal(checkup.hooks.handlers.length,3);
 assert.ok(checkup.hooks.handlers.every(h=>h.status==='review-required'));
 assert.equal(cli('doctor').health,'healthy');

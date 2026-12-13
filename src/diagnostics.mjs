@@ -1,6 +1,5 @@
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
-import path from 'node:path';
 
 const expected=['sessionStart','userPromptSubmit','postToolUse'];
 const id='fuel-guard-preview@fuel-guard-lab';
@@ -20,12 +19,12 @@ export function classifyHooks(rows){
 export async function inspectHooks(){
   let rpc;
   try{
-    const local=path.join(process.env.USERPROFILE,'AppData','Local');
-    rpc=new AppServer({executable:discoverCodex({env:{LOCALAPPDATA:local,PATH:''}})});
-    await rpc.connect();
+    rpc=new AppServer({executable:discoverCodex()});
+    const info=await rpc.connect();
+    const cliVersion=info?.userAgent?.match(/\/(\d+\.\d+\.\d+[a-zA-Z0-9.-]*)/)?.[1]??'unknown';
     const {data}=await rpc.rpc('hooks/list',{cwds:[process.cwd()]});
-    return classifyHooks(data[0].hooks);
-  }catch{return {status:'unverified'};}
+    return {...classifyHooks(data[0].hooks),cliVersion};
+  }catch(e){return {status:'unverified',reason:e.code==='CODEX_NOT_FOUND'?'codex-not-found':'hooks-read'};}
   finally{rpc?.close();}
 }
 

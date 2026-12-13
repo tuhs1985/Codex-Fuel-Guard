@@ -45,7 +45,7 @@ export function detectPlan(raw){
   return {type,family,weeklyOnly};
 }
 
-function usable(state,now){
+export function usable(state,now){
   const w=weekly(state);
   return w?.available&&point(w.remaining)&&w.seenAt===state.lastSample&&
     w.seenAt<=now&&now-w.seenAt<=90000&&localDay(w.seenAt)===localDay(now)&&
@@ -65,7 +65,7 @@ export function track(record,state,now,work){
   if(!usable(state,now)||d?.date>date)return;
   if(!d||d.date!==date){
     if(!work)return;
-    record.day={date,timeZone,...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
+    record.day={date,timeZone,...(d?.unverified&&d.settings?.dailyLimit===null&&!d.confirmedOff?{unverified:true}:{}),...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
       start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{}};
     return;
   }
@@ -87,6 +87,7 @@ export function daily(record,state,now,id){
   const absent={date,timeZone,status:'uninitialized',left:null};
   if(!d||d.date<date)return absent;
   const base=settings(d).dailyLimit;
+  if(base===null&&d.unverified&&!d.confirmedOff)return {...absent,status:'unconfigured',needsReconciliation:true};
   if(base===null)return {...absent,status:'disabled',needsReconciliation:!!d.unverified};
   if(d.unverified)return {...absent,status:'unknown',reason:'ledger-required'};
   if(!point(d.baseline)||!point(d.start)||!point(d.low)||d.low>d.start||

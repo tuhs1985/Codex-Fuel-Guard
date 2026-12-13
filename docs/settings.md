@@ -4,7 +4,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 
 ```powershell
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
-$entry = "$base\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.7.0\plugin.mjs"
+$entry = "$base\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.7.1\plugin.mjs"
 $data = "$base\plugins\data\fuel-guard-preview-fuel-guard-lab"
 node $entry doctor $data
 ```
@@ -23,7 +23,7 @@ Run commands that change settings from the granting Codex thread with its actual
 
 Substitute the absolute data path, effective date and weekly reset in Unix seconds. Read resetsAt from the fresh codex window with minutes equal to 10080. Do not use example values as evidence. Use one to ten distinct whole percentage thresholds from 1 through 99. Credit steps are whole numbers from 1 through 1,000,000 measured from zero. A change rebases on the last known balance. After primary loss the first fresh credit sample establishes a new reference.
 
-New profiles observe the weekly minimum but have daily limits off. An empty profile can also indicate complete data loss. Verify prior restrictions independently. Enabling daily guidance on the first day needs ledger reconciliation or a verified next local day. If no earlier work occurred, explicitly confirm the starting balance and zero spent. Never assume zero. Existing 0.3.3 accounting retains 15 points, grants, revocations and spending. A daily limit is 1–100 points. Revoke active extensions before changing it. An override increases the day's total up to 100 and expires on local rollover. The largest applicable total wins. Overrides do not transfer to child identities. No credit balance supersedes the user's limits.
+New profiles report unconfigured until you explicitly choose a daily policy. Use dailyLimit=off to acknowledge no daily limit. Each chat gets one reminder while unconfigured. Settings require a successful work hook and a weekly sample with a valid reset no more than 90 seconds old. An empty profile can also indicate complete data loss. Verify prior restrictions independently. Enabling daily guidance on the first day needs ledger reconciliation or a verified next local day. If no earlier work occurred, explicitly confirm the starting balance and zero spent. Never assume zero. Existing 0.3.3 accounting retains 15 points, grants, revocations and spending. A daily limit is 1–100 points. Revoke active extensions before changing it. An override increases the day's total up to 100 and expires on local rollover. The largest applicable total wins. Overrides do not transfer to child identities. No credit balance supersedes the user's limits.
 
 ## Upgrade and rollback
 

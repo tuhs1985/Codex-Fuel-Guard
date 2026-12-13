@@ -9,7 +9,7 @@ import {settings,configure,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
-import {detectPlan,track,daily,dailyWarning,override,quotaAdvice,localDay} from './allowance.mjs';
+import {usable,detectPlan,track,daily,dailyWarning,override,quotaAdvice,localDay} from './allowance.mjs';
 
 const database=dir=>path.join(dir,'shadow.sqlite');
 const failureFile=dir=>path.join(dir,'shadow-failure.json');
@@ -63,8 +63,7 @@ function failure(dir,reason,start){
 }
 
 export async function snapshot(signal){
-  const local=path.join(process.env.USERPROFILE,'AppData','Local');
-  const executable=discoverCodex({env:{LOCALAPPDATA:local,PATH:''}});
+  const executable=discoverCodex();
   const rpc=new AppServer({executable});
   const close=()=>rpc.close();
   signal.addEventListener('abort',close,{once:true});
@@ -153,7 +152,7 @@ async function outputWithinBudget(deliver,message,end){
 
 const ledgerIssue='daily balance unverified. Reconcile with the shared ledger';
 function monitoring(record,state,now,name){
-  if(record.failed)return 'quota unavailable';
+  if(record.failed)return record.readerError==='codex-not-found'?'Codex executable missing. Check PATH and restart Codex':'quota unavailable';
   const d=daily(record,state,now);
   if(d.reason==='ledger-required')return ledgerIssue;
   if(d.status==='unknown'||(d.status==='uninitialized'&&name!=='SessionStart'))
@@ -168,26 +167,37 @@ function monitoring(record,state,now,name){
 const outageFile=(dir,id)=>path.join(dir,'storage-'+fingerprint(id)+'.notice');
 async function storageAlert(dir,id,name,deliver,end){
   const marker=outageFile(dir,id);
-  try{fs.writeFileSync(marker,'1',{flag:'wx'});}catch{return;}
+  let claimed=false;
+  try{fs.writeFileSync(marker,'1',{flag:'wx'});claimed=true;}
+  catch(e){
+    // Without writable storage, limit fallback output to session startup.
+    if(e.code==='EEXIST'||name!=='SessionStart')return;
+  }
   try{
     await outputWithinBudget(deliver,{hookSpecificOutput:{hookEventName:name,
       additionalContext:'[FUEL GUARD] Storage unavailable. Verify the shared ledger before spending.'}},end);
-  }catch{try{fs.unlinkSync(marker);}catch{}}
+  }catch{if(claimed)try{fs.unlinkSync(marker);}catch{}}
 }
 
 export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
   now=Date.now,budget=2200,deliver,initialize=false}={}){
   const start=performance.now(),end=start+budget;
   if(!events.includes(event?.hook_event_name))return;
-  if(!dir||!path.isAbsolute(dir))throw Error('Plugin data unavailable');
+  if(!dir||!path.isAbsolute(dir)){
+    hookIdentity(event);
+    if(deliver&&event.hook_event_name==='SessionStart')
+      await outputWithinBudget(deliver,{hookSpecificOutput:{hookEventName:'SessionStart',
+        additionalContext:'[FUEL GUARD] Plugin data path missing. Check the installation.'}},end);
+    throw Error('Plugin data unavailable');
+  }
   let db,identity,attempted=false,phase='storage';
   try{
-    fs.mkdirSync(dir,{recursive:true});
     phase='identity';
     identity=hookIdentity(event);
     const {id,sessionId}=identity;
     localDay(now()); // Warm up ICU before taking the shared writer lock.
     phase='storage';
+    fs.mkdirSync(dir,{recursive:true});
     db=new DatabaseSync(database(dir));
     await acquire(db,deliver&&budget>=1000?end-45:end);
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
@@ -209,9 +219,12 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         guard.update(raw,observed);
         record.plan=detectPlan(raw);
         record.failed=false;
+        delete record.readerError;
       }catch(e){
         record.failed=true;
-        failure(dir,['quota-timeout','clock-regression'].includes(e.message)?e.message:'quota-read',start);
+        record.readerError=e.code==='CODEX_NOT_FOUND'?'codex-not-found':
+          ['quota-timeout','clock-regression'].includes(e.message)?e.message:'quota-read';
+        failure(dir,record.readerError,start);
       }
       record.at=now();
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
@@ -252,9 +265,9 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const storageDown=deliver&&fs.existsSync(marker);
     if(deliver){
       const issue=monitoring(record,state,now(),name);
-      if(!issue&&record.day?.unverified&&record.day.settings?.dailyLimit===null&&!record.day.informed){
-        advice.push('[FUEL GUARD] Daily limit off. If restoring a profile, verify the shared ledger before spending.');
-        record.day.informed=true;
+      if(!issue&&daily(record,state,now()).status==='unconfigured'&&!session.policyNotice){
+        advice.push('[FUEL GUARD] Daily limit unconfigured. Verify the shared ledger, then set a limit or confirm off.');
+        session.policyNotice=true;
       }
       if(issue&&(!session.monitoringDown||issue===ledgerIssue&&session.monitoringDown!==issue)&&!storageDown)
         advice.push('[FUEL GUARD] '+issue+'. Verify spending before continuing.');
@@ -303,10 +316,18 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
 }
 
 export function changeAllowance(dir,options,now=Date.now()){
+  const setup='A fresh weekly reading with reset time is required. Run a prompt or tool with trusted hooks first.';
+  if(!fs.existsSync(database(dir)))throw Error(setup);
   const db=new DatabaseSync(database(dir));
   try{
     db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
-    const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='cache'").get())throw Error(setup);
+    const row=db.prepare('SELECT body FROM cache WHERE id=1').get();
+    if(!row)throw Error(setup);
+    const record=JSON.parse(row.body);
+    if(options.operation==='configure'&&(record.failed||!record.day||!usable(record.state,now)||
+       record.day.seen!==record.state.windows['codex:10080'].seenAt||
+       Math.abs(record.day.reset-record.state.windows['codex:10080'].resetsAt)>60))throw Error(setup);
     restoreDay(dir,record);
     const result=options.operation==='configure'?
       configure(record,options,daily(record,record.state,now,options.issuer).date):override(record,options,now);
@@ -322,6 +343,8 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
   if(!dir||!path.isAbsolute(dir))return {...result,health:'missing-data-path'};
   let db;
   try{
+    const info=fs.statSync(dir,{throwIfNoEntry:false});
+    if(info&&!info.isDirectory())return {...result,health:'storage-unavailable',reason:'invalid-data-path'};
     if(fs.existsSync(failureFile(dir)))result.lastFailure=JSON.parse(fs.readFileSync(failureFile(dir),'utf8'));
     if(!fs.existsSync(database(dir))){
       if(fs.existsSync(path.join(dir,'daily-recovery.json')))
@@ -356,10 +379,10 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
       status:!seen?'unobserved':seen.at>now||now-seen.at>90000?'stale':'fresh'};
     const allowance=daily(record,state,now,id);
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
-      allowance.status==='unknown'||(record.day&&!record.recoveryDigest)?'degraded':
+      ['unknown','unconfigured','uninitialized'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
       result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,settings:settings(record.day),mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
+    return {...result,reason:record.readerError,settings:settings(record.day),mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket,resetsAt})=>({minutes,remaining,bucket,resetsAt})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}
@@ -375,8 +398,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(process.argv[2]==='configure'){
     const [dir,date,flag,...args]=process.argv.slice(3);
     if(flag!=='--user-authorized')throw Error('Explicit --user-authorized required');
-    console.log(JSON.stringify(changeAllowance(dir,{operation:'configure',date,
-      issuer:process.env.CODEX_THREAD_ID,authorized:true,changes:parseChanges(args)})));
+    let result;
+    try{
+      result=changeAllowance(dir,{operation:'configure',date,
+        issuer:process.env.CODEX_THREAD_ID,authorized:true,changes:parseChanges(args)});
+    }catch(e){
+      console.error(e.code||e instanceof SyntaxError?'Configuration unavailable. Run fuel-doctor and preserve existing data.':e.message);
+      process.exitCode=1;
+    }
+    if(result)console.log(JSON.stringify(result));
   }else if(process.argv[2]==='reconcile'){
     const [dir,date,baseline,used,reset,...tail]=process.argv.slice(3);
     const low=/^--low=\d+$/.test(tail[0])?Number(tail.shift().slice(6)):undefined;

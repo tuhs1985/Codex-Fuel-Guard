@@ -32,7 +32,7 @@ function fixture(t){
 test('fresh profiles do not acquire a daily limit at setup or rollover',async t=>{
   const {report,send,change,sent}=fixture(t);
   await send(70);await send(50);await send(49,'101',false,4200000);
-  assert.equal(report().daily.status,'disabled');
+  assert.equal(report().daily.status,'unconfigured');
   assert.equal(report().daily.left,null);
   assert.equal(report().settings.dailyLimit,null);
   assert.equal(report().windows[0].resetsAt,reset);

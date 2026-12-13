@@ -1,4 +1,4 @@
-# Fuel Guard 0.7.0 · Windows private alpha
+# Fuel Guard 0.7.1 · Windows private alpha
 
 ![Fuel Guard](assets/icon.png)
 
@@ -6,9 +6,15 @@ Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in
 
 **Private evaluation only.** The [published 0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains current. Keep evaluation separate from an existing installation. The original daemon is archived.
 
+## Windows requirements
+
+- Windows 11 x64, standard Node.js 24 under Program Files and the Codex desktop app signed in.
+- Minimum supported Codex CLI for this alpha is **0.167.0-alpha.3.2**. Run `codex --version` or use the full path to the executable. This is the CLI version, separate from the desktop app version.
+- **Check the reader before relying on warnings.** The reader prefers the desktop CLI on PATH, then the per-user App installation, then other absolute PATH entries. After setup, use **fuel-doctor** to confirm a fresh quota reading.
+
 ## Install from the ZIP
 
-1. Use Windows 11 x64 with standard Node.js 24 under Program Files and the Codex desktop app signed in. The CLI used for testing was 0.167.0-alpha.3.2. Review [privacy](PRIVACY.md) before installation.
+1. Check the Windows requirements above. Review [privacy](PRIVACY.md) before installation.
 2. Compare `Get-FileHash .\fuel-guard-0.7.0-windows.zip -Algorithm SHA256` with your trusted copy of the supplied checksum. Extract the whole archive into a permanent local folder. Open PowerShell there.
 3. Register the extracted directory and install the plugin. If Codex is absent from PATH use the call operator with its full executable path.
 
@@ -24,7 +30,7 @@ The package retains the preview identity for upgrade continuity. Do not register
 ## Choose your policy
 
 - Included five-hour and weekly windows use 20%, 10% and 5% warnings by default. Recognized weekly-only Pro accounts receive weekly guidance. Credit notifications follow 25-credit steps.
-- Shared daily guidance is optional on new profiles. Use **fuel-configure** to change thresholds or enable a local-day limit. A new or lost profile cannot infer earlier spending. Reconcile with independent evidence before relying on today's budget.
+- Shared daily guidance is optional. An unconfigured profile reports degraded health until you explicitly select a daily limit or confirm off. Use **fuel-configure** to change thresholds or enable a local-day limit. A new or lost profile cannot infer earlier spending. Reconcile with independent evidence before relying on today's budget.
 - Use **fuel-override** for explicit, temporary shared or thread extensions. Quota is shared across consumers. These readings cannot establish how much one task cost.
 - Warnings are advisory. [Persistent Mode delivery](docs/compatibility.md) requires separate qualification. A silent hook cannot warn about its own absence.
 

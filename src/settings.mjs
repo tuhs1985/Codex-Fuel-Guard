@@ -52,6 +52,7 @@ export function configure(record,{issuer,authorized,changes,date},currentDate){
     }
   }
   if(next.creditStep!==old.creditStep||next.thresholds.join()!==old.thresholds.join())delete record.at;
+  if(Object.hasOwn(changes,'dailyLimit'))day.confirmedOff=next.dailyLimit===null;
   day.settings=next;
   return next;
 }

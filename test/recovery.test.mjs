@@ -62,7 +62,7 @@ test('total loss quarantines first day until explicit ledger import, including a
   await init();fs.unlinkSync(db);fs.unlinkSync(copy);
   await send(62);tick();await send(61);
   assert.equal(report().daily.left,null);
-  assert.equal(report().daily.status,'disabled');
+  assert.equal(report().daily.status,'unconfigured');
   change({operation:'configure',changes:{dailyLimit:15}});
   assert.equal(report().health,'degraded');
   assert.equal(out.length,1);

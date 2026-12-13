@@ -13,6 +13,10 @@ The second command asks a short-lived local Codex app-server for hooks/list. It 
 
 | Symptom | Next step |
 |---|---|
+| codex-not-found | Check Get-Command codex.exe, the desktop app and PATH. Restart Codex after fixing PATH. Use --hooks to check the reader CLI version. |
+| unconfigured | Verify prior spending and settings, then explicitly enable daily guidance or confirm off. |
+| uninitialized | Wait for a prompt or tool hook with a weekly reset time. Session start alone does not open a spending day. |
+| invalid-data-path | Check that the plugin data path is a writable directory. Preserve conflicting files for review. If storage cannot hold receipts, only SessionStart issues the fallback alert. |
 | hooks missing, duplicate, disabled or review-required | Inspect this profile's installations and Settings → Hooks. Enable only the intended version. |
 | hooks unverified | Check the installed Codex App location and normal local permissions. No assumption about trust is possible. |
 | storage-unavailable with access-or-open-denied | Retry the same read-only command in ordinary Windows PowerShell through the normal permission flow. SQLite may need WAL sidecars even on reads. Never start a second monitor. |

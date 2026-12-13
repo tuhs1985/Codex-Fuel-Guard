@@ -1,5 +1,11 @@
 # Persistent Mode and delivery evidence
 
+## CLI support policy
+
+The private alpha support floor is Codex CLI 0.167.0-alpha.3.2, the oldest build qualified here for reader testing. Earlier versions are untested. This is a documented prerequisite without a runtime version gate.
+
+In 0.7.0 the 0.177.3 desktop-bundled CLI installed the plugin and enumerated its hooks and skills in a disposable profile. With no per-user Codex bin tree the reader failed before launching that CLI. In 0.7.1 both readers use the same resolver. It checks the bundled desktop CLI on PATH, then the current LocalAppData installation, then other absolute PATH entries. An empty or relative PATH entry cannot select a project executable. Qualify reader and installation separately when multiple executables are present.
+
 ## Qualification matrix
 
 Windows 11 x64, desktop 26.1209.4107.0, CLI 0.167.0-alpha.3.2, Node 24.17.0. Rows distinguish observation from inference. The target is [GPT-6.3 Astra Persistent Mode](https://openai.com/index/introducing-gpt-6-3-astra/). The request to use that mode is not proof that the client selected it.
