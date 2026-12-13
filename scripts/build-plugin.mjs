@@ -14,12 +14,12 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version:'0.2.0',description:'Shadow only. Records quota observations without injecting warnings.'
+  name:'fuel-guard-preview',version:'0.2.1',description:'Shadow only. Records quota observations without injecting warnings.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
   hooks[event]=[{hooks:[{type:'command',timeout:3,
-    command:'"'+process.execPath+'" --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"',
+    command:'& "'+process.execPath+'" --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"',
     statusMessage:'Fuel Guard preview (shadow)'}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});

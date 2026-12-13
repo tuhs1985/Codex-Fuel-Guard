@@ -19,12 +19,14 @@ const {installedPath,pluginId}=install('add','fuel-guard-preview@fuel-guard-lab'
 const rpc=new AppServer({executable,codexHome:lab});
 const cwds=['alpha','beta'].map(name=>path.join(lab,name));
 for(const dir of cwds)fs.mkdirSync(dir);
+const commands=new Map();
 try{
   await rpc.connect();
   const {data}=await rpc.rpc('hooks/list',{cwds});
   assert.equal(data.length,2);
   for(const project of data){
     const hooks=project.hooks.filter(h=>h.pluginId===pluginId&&h.enabled);
+    for(const h of hooks)commands.set(h.eventName.toLowerCase(),h.command);
     assert.deepEqual(hooks.map(h=>h.eventName).sort(),['postToolUse','sessionStart','userPromptSubmit']);
     console.log(path.basename(project.cwd),hooks.map(h=>h.trustStatus));
   }
@@ -37,7 +39,7 @@ await observe(payload('fixture-seed','SessionStart'),{dir:env.PLUGIN_DATA,
   read:async()=>({rateLimits:{limitId:'codex',primary:{usedPercent:90,windowDurationMins:300}}})});
 for(const [i,event] of ['SessionStart','UserPromptSubmit','PostToolUse'].entries()){
   const input=JSON.stringify({...payload('fixture-'+i,event),cwd:cwds[i%2]});
-  const invoke=()=>run(process.execPath,['--disable-warning=ExperimentalWarning',entry],input);
+  const invoke=()=>run('powershell.exe',['-NoProfile','-NonInteractive','-Command',commands.get(event.toLowerCase())],input);
   assert.equal(invoke(),'');
   assert.equal(invoke(),'');
   const report=doctor(env.PLUGIN_DATA);

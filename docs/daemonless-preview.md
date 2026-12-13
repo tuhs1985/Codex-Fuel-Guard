@@ -1,4 +1,4 @@
-# Fuel Guard 0.2.0 shadow trial
+# Fuel Guard 0.2.1 shadow trial
 
 This package records advisory decisions locally. All three command hooks leave stdout empty, including on real crossings and failures. There is no switch to enable production delivery. Keep the Windows daemon, startup entry, global instructions and original trusted handlers enabled.
 
@@ -10,7 +10,7 @@ Use ordinary Windows PowerShell from the plugin worktree with Node 24 and the Ap
     node scripts/probe-plugin.mjs
     node scripts/benchmark-plugin.mjs
 
-The probe builds .local/plugin-market and installs into a fresh ignored .local/isolated-* profile. It lists handlers from two directories and invokes the installed script with synthetic inputs. The benchmark uses ordinary Windows sign-in for one short-lived stdio account/rateLimits/read and checks the second process hits the cache. It prints a private test data path for doctor. Neither script changes trust or starts model turns. Test directories contain private quota data. Keep them out of Git.
+The probe builds .local/plugin-market and installs into a fresh ignored .local/isolated-* profile. It lists handlers from two directories and runs the commands returned by hooks/list through PowerShell with synthetic inputs. The benchmark uses ordinary Windows sign-in for one short-lived stdio account/rateLimits/read and checks the second process hits the cache. It prints a private test data path for doctor. Neither script changes trust or starts model turns. Test directories contain private quota data. Keep them out of Git.
 
 ## Live trial procedure
 
@@ -21,7 +21,7 @@ The following commands are for the separate live trial. The lab probe above alre
     & $codexExe plugin marketplace add .\.local\plugin-market --json
     & $codexExe plugin add fuel-guard-preview@fuel-guard-lab --json
 
-Check that the installed version is 0.2.0. Review SessionStart, UserPromptSubmit and PostToolUse under Fuel Guard preview (shadow) in Codex Hooks settings. Trust only the reviewed definitions. Observe two normal projects during existing work. Verify the original guard remains ready and only its production warnings can reach the model.
+Check that the installed version is 0.2.1. Review SessionStart, UserPromptSubmit and PostToolUse under Fuel Guard preview (shadow) in Codex Hooks settings. Trust only the reviewed definitions. Observe two normal projects during existing work. Verify the original guard remains ready and only its production warnings can reach the model.
 
 ## Read-only diagnostics
 
@@ -45,3 +45,4 @@ To remove just this trial, remove the preview plugin and then its dedicated mark
 
     & $codexExe plugin remove fuel-guard-preview@fuel-guard-lab
     & $codexExe plugin marketplace remove fuel-guard-lab
+The original 0.2.0 test bypassed the shell and missed a PowerShell parser error. The 0.2.1 probe reproduced that failure before the fix and verified all three commands after adding the call operator. Recheck trust after upgrading. Automatic execution still requires a fresh record in the actual profile.
