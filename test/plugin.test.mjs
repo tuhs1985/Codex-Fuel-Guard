@@ -4,9 +4,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
-import {observe,doctor} from '../src/plugin.mjs';
+import {observe,doctor,armTest,takeTest} from '../src/plugin.mjs';
+import {createHash} from 'node:crypto';
 
 const event={session_id:'fixture-root',hook_event_name:'PostToolUse'};
+test('one-shot simulated crossing targets only the exact root and stores only a receipt digest',t=>{
+  const dir=temporary(t);
+  armTest(dir,event.session_id,1000);
+  for(const change of [{agent_id:'child-worker'},{thread_id:'other-thread'},{session_id:'other-root'},{hook_event_name:'SessionStart'}])
+    assert.equal(takeTest({...event,...change},dir,1100),undefined);
+  const result=takeTest(event,dir,1200);
+  const text=result.hookSpecificOutput.additionalContext;
+  assert.match(text,/SYNTHETIC.*20%/);
+  assert.equal(result.hookSpecificOutput.hookEventName,'PostToolUse');
+  const code=text.match(/receipt ([a-f0-9]{16})/)[1];
+  const receipt=JSON.parse(fs.readFileSync(path.join(dir,'delivery-test.json')));
+  assert.equal(receipt.digest,createHash('sha256').update(code).digest('hex'));
+  assert.equal(JSON.stringify(receipt).includes(code),false);
+  assert.equal(takeTest(event,dir,1300),undefined);
+  assert.equal(doctor(dir).health,'unobserved');
+  armTest(dir,event.session_id,2000);
+  assert.equal(takeTest(event,dir,303000),undefined);
+});
 const sample=(used,balance='279')=>({rateLimits:{limitId:'codex',
   primary:{usedPercent:used,windowDurationMins:300},
   secondary:{usedPercent:20,windowDurationMins:10080},

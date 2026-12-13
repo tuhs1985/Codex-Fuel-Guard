@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as wait} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
@@ -13,6 +13,42 @@ const failureFile=dir=>path.join(dir,'shadow-failure.json');
 const fingerprint=id=>createHash('sha256').update(id).digest('hex').slice(0,16);
 const events=['SessionStart','UserPromptSubmit','PostToolUse'];
 const remaining=end=>Math.max(0,Math.floor(end-performance.now()));
+
+// Only a fixed, explicitly armed simulation may produce model-visible output.
+export function armTest(dir,id,at=Date.now()){
+  hookIdentity({session_id:id});
+  const file=path.join(dir,'delivery-test.json');
+  const temp=file+'.'+process.pid;
+  fs.writeFileSync(temp,JSON.stringify({target:fingerprint(id),at,nonce:randomBytes(16).toString('hex')}),{flag:'wx'});
+  fs.renameSync(temp,file);
+}
+
+export function takeTest(event,dir,now=Date.now()){
+  if(event.hook_event_name!=='PostToolUse'||event.agent_id!=null||
+     (event.thread_id!=null&&event.thread_id!==event.session_id))return;
+  const file=path.join(dir,'delivery-test.json');
+  if(!fs.existsSync(file))return;
+  const {target,at,nonce}=JSON.parse(fs.readFileSync(file,'utf8'));
+  const {id}=hookIdentity(event);
+  if(target!==fingerprint(id)||!Number.isSafeInteger(at)||now<at||now-at>=300000||
+     typeof nonce!=='string'||!/^[a-f0-9]{32}$/.test(nonce))return;
+  const sim=new Guard();
+  sim.attach(id,'simulation');
+  for(const usedPercent of [79,80]){
+    sim.update({rateLimits:{limitId:'codex',primary:{usedPercent,windowDurationMins:300}}},now+usedPercent);
+  }
+  const [warning]=sim.pending(id,now+80);
+  if(warning?.threshold!==20)return;
+  const code=randomBytes(8).toString('hex');
+  const receipt={target,issuedAt:now,digest:createHash('sha256').update(code).digest('hex')};
+  // Concurrent hooks can see the same request. Only one may claim its nonce.
+  const claim=path.join(dir,'delivery-'+nonce+'.claim');
+  try{fs.writeFileSync(claim,JSON.stringify(receipt),{flag:'wx'});}
+  catch(e){if(e.code==='EEXIST')return;throw e;}
+  fs.writeFileSync(file,JSON.stringify(receipt));
+  return {hookSpecificOutput:{hookEventName:'PostToolUse',
+    additionalContext:'[FUEL GUARD PREVIEW] SYNTHETIC 5-hour allowance 21% to '+warning.threshold+'% remaining. Test only. Real quota unchanged. No action required. Delivery receipt '+code}};
+}
 
 function failure(dir,reason,start){
   try{
@@ -145,7 +181,9 @@ export function doctor(dir,now=Date.now()){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv[2]==='doctor'){
+  if(process.argv[2]==='arm-test'){
+    armTest(process.argv[3],process.env.CODEX_THREAD_ID);
+  }else if(process.argv[2]==='doctor'){
     const data=process.argv[3]||process.env.PLUGIN_DATA;
     console.log(JSON.stringify(doctor(data?path.resolve(data):undefined),null,2));
   }else{
@@ -160,6 +198,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       }
       clearTimeout(timeout);
       const event=JSON.parse(input.replace(/^\uFEFF/,''));
+      if(dir&&path.isAbsolute(dir)){
+        const test=takeTest(event,dir);
+        if(test)process.stdout.write(JSON.stringify(test));
+      }
       await observe(event,{budget:remaining(2200)}).catch(()=>{});
     }catch{
       if(dir&&path.isAbsolute(dir))failure(dir,'input',start);

@@ -14,7 +14,7 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version:'0.2.1',description:'Shadow only. Records quota observations without injecting warnings.'
+  name:'fuel-guard-preview',version:'0.2.2',description:'Silent shadow monitoring plus an explicitly armed one-time synthetic test.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){

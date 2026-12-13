@@ -33,7 +33,7 @@ try{
 }finally{rpc.close();}
 
 const entry=path.join(installedPath,'plugin.mjs');
-const {observe,doctor}=await import(pathToFileURL(entry));
+const {observe,doctor,armTest}=await import(pathToFileURL(entry));
 const payload=(id,event)=>({session_id:id,hook_event_name:event,cwd:cwds[0]});
 await observe(payload('fixture-seed','SessionStart'),{dir:env.PLUGIN_DATA,
   read:async()=>({rateLimits:{limitId:'codex',primary:{usedPercent:90,windowDurationMins:300}}})});
@@ -48,4 +48,10 @@ for(const [i,event] of ['SessionStart','UserPromptSubmit','PostToolUse'].entries
   assert.equal(report.history.at(-1).event,event);
   console.log(event,'one recorded 10% crossing, both calls silent');
 }
-console.log('Manual handler invocation only. No trust edits or model turns. Lab:',lab);
+armTest(env.PLUGIN_DATA,'fixture-2');
+const post=id=>run('powershell.exe',['-NoProfile','-NonInteractive','-Command',commands.get('posttooluse')],
+  JSON.stringify(payload(id,'PostToolUse')));
+assert.equal(post('fixture-1'),'');
+assert.match(JSON.parse(post('fixture-2')).hookSpecificOutput.additionalContext,/SYNTHETIC.*21% to 20%/);
+assert.equal(post('fixture-2'),'');
+console.log('One targeted simulated crossing. Manual handler invocation only. No trust edits or model turns. Lab:',lab);

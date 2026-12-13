@@ -1,6 +1,6 @@
-# Fuel Guard 0.2.1 shadow trial
+# Fuel Guard 0.2.2 shadow trial
 
-This package records advisory decisions locally. All three command hooks leave stdout empty, including on real crossings and failures. There is no switch to enable production delivery. Keep the Windows daemon, startup entry, global instructions and original trusted handlers enabled.
+This package records advisory decisions locally. Real crossings and failures stay silent. A single explicitly armed synthetic test can emit additional context on PostToolUse. There is no switch to enable production delivery. Keep the Windows daemon, startup entry, global instructions and original trusted handlers enabled.
 
 ## Reproduce in isolation
 
@@ -21,7 +21,7 @@ The following commands are for the separate live trial. The lab probe above alre
     & $codexExe plugin marketplace add .\.local\plugin-market --json
     & $codexExe plugin add fuel-guard-preview@fuel-guard-lab --json
 
-Check that the installed version is 0.2.1. Review SessionStart, UserPromptSubmit and PostToolUse under Fuel Guard preview (shadow) in Codex Hooks settings. Trust only the reviewed definitions. Observe two normal projects during existing work. Verify the original guard remains ready and only its production warnings can reach the model.
+Check that the installed version is 0.2.2. Review SessionStart, UserPromptSubmit and PostToolUse under Fuel Guard preview (shadow) in Codex Hooks settings. Trust only the reviewed definitions. Observe two normal projects during existing work. Verify the original guard remains ready and only its production warnings can reach the model.
 
 ## Read-only diagnostics
 
@@ -46,3 +46,9 @@ To remove just this trial, remove the preview plugin and then its dedicated mark
     & $codexExe plugin remove fuel-guard-preview@fuel-guard-lab
     & $codexExe plugin marketplace remove fuel-guard-lab
 The original 0.2.0 test bypassed the shell and missed a PowerShell parser error. The 0.2.1 probe reproduced that failure before the fix and verified all three commands after adding the call operator. Recheck trust after upgrading. Automatic execution still requires a fresh record in the actual profile.
+
+## One-time delivery check
+
+From the intended root chat, run the installed 0.2.2 plugin.mjs with arguments arm-test and the absolute preview data directory. The command uses CODEX_THREAD_ID. Never supply a guessed ID. The next matching root PostToolUse within five minutes simulates a 21% to 20% crossing in a separate in-memory Guard. Other threads and workers cannot claim it. The output is fixed test text with a random 16-character lowercase hex receipt. No real threshold or balance is changed.
+
+To prove delivery, compare SHA-256 of the receipt seen in model context to digest in delivery-test.json. The file alone proves only issuance. The hook claims its random nonce before output to prevent duplicate attempts. If delivery is lost, the test requires explicit rearming. A small delivery-*.claim file remains per test in the private plugin directory. Use scripts/probe-plugin.mjs to exercise the isolated installed command without relying on the live profile.
