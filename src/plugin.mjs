@@ -91,7 +91,14 @@ async function refresh(read,end){
 // the same budget as the quota request, leaving time for commit and exit.
 async function acquire(db,end){
   while(remaining(end)>0){
-    try{db.exec('BEGIN IMMEDIATE');return;}
+    try{
+      // Readers can retain an old snapshot while the hook commits its
+      // acknowledgement. Retry initial conversion before emitting anything.
+      const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
+      if(mode!=='wal')throw Error('Local WAL storage required');
+      db.exec('BEGIN IMMEDIATE');
+      return;
+    }
     catch(e){
       if(e.errcode!==5)throw e;
       await wait(Math.min(30,remaining(end)));
@@ -151,13 +158,13 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
       }
       record.history=record.history.slice(-64);
-      // A failed output write rolls back this transaction for the next boundary.
-      if(deliver&&advice.length)await deliver({hookSpecificOutput:{
-        hookEventName:name,additionalContext:advice.join('\n')}});
       guard.acknowledge(id,pending);
     }
     record.last={at:now(),event:name,recipient,cached,mode:deliver?'advisories':'shadow',elapsedMs:Math.round(performance.now()-start)};
     db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)').run(JSON.stringify({...record,state}));
+    // Stage the database write before output. Failed output still rolls back.
+    if(deliver&&advice.length)await deliver({hookSpecificOutput:{
+      hookEventName:name,additionalContext:advice.join('\n')}});
     db.exec('COMMIT');
     return {unavailable:record.failed,advice};
   }catch(e){
