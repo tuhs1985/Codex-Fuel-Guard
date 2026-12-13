@@ -32,6 +32,7 @@ export function allowanceState(w, thresholds = defaults.thresholds) {
 
 export const defaults = {
   thresholds: [20, 10, 5],
+  creditStep,
   hysteresis: 3,
   recoverySamples: 2,
   pollSeconds: 15,
@@ -51,6 +52,7 @@ export function configuration(value = {}) {
     ["recoverySamples", 2, 100],
     ["pollSeconds", 5, 300],
     ["staleSeconds", 30, 3600],
+    ["creditStep", 1, 1000000],
   ])
     if (!Number.isFinite(c[key]) || c[key] < min || c[key] > max)
       throw Error(`Invalid ${key}`);
@@ -183,7 +185,7 @@ export class Guard {
       if(!parsed.credits.some(credit=>credit.bucket===old.bucket))old.recovery=0;
     }
     for(const credit of parsed.credits){
-      s.credits[credit.bucket]=updateCredit(s.credits[credit.bucket],credit,at,()=>++s.serial,c.recoverySamples,c.staleSeconds*1000);
+      s.credits[credit.bucket]=updateCredit(s.credits[credit.bucket],credit,at,()=>++s.serial,c.recoverySamples,c.staleSeconds*1000,c.creditStep);
     }
     for (const w of parsed.windows) {
       let old = s.windows[w.key];

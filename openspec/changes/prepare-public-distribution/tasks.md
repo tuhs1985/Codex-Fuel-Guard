@@ -17,8 +17,8 @@
 
 ## 3. v0.5.0 settings and migration
 
-- [ ] 3.1 Validate configurable quota, credit and optional daily settings. Test fresh profiles, weekly-only and dual-window plans, local calendars and explicit overrides.
-- [ ] 3.2 Rehearse preview identity migration and rollback on disposable data. Verify baseline, grants, revocations, recovery after loss and no duplicate writer. Document reconciliation.
+- [x] 3.1 Validate configurable quota, credit and optional daily settings. Test fresh profiles, weekly-only and dual-window plans, local calendars and explicit overrides.
+- [x] 3.2 Rehearse preview identity migration and rollback on disposable data. Verify baseline, grants, revocations, recovery after loss and no duplicate writer. Document reconciliation.
 
 ## 4. v0.6.0 user workflows
 

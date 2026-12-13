@@ -62,20 +62,25 @@ test('total loss quarantines first day until explicit ledger import, including a
   await init();fs.unlinkSync(db);fs.unlinkSync(copy);
   await send(62);tick();await send(61);
   assert.equal(report().daily.left,null);
+  assert.equal(report().daily.status,'disabled');
+  change({operation:'configure',changes:{dailyLimit:15}});
   assert.equal(report().health,'degraded');
   assert.equal(out.length,1);
   assert.match(out[0],/ledger/i);
+  await send(61);
+  assert.match(out[1],/reconcile/i);
   assert.throws(()=>change({limit:18}));
   assert.throws(()=>change({operation:'reconcile',baseline:69,used:1,reset}));
   change({operation:'reconcile',baseline:69,used:8,reset});
   await send(61);
   assert.equal(report().daily.floor,54);
   assert.equal(report().daily.left,7);
-  assert.match(out[1],/restored/i);
+  assert.match(out[2],/restored/i);
 });
-test('empty profile cannot silently start mid-day, next local day starts normally',async t=>{
-  const {send,tick,report}=fixture(t);
+test('opted-in empty profile cannot silently start mid-day, next local day starts normally',async t=>{
+  const {send,tick,report,change}=fixture(t);
   await send(62);assert.equal(report().daily.left,null);
+  change({operation:'configure',changes:{dailyLimit:15}});
   tick(86400000);await send(60);
   assert.equal(report().daily.left,15);
 });
@@ -142,7 +147,7 @@ test('no data, failed reader, then valid quota still requires explicit reconcili
   fs.unlinkSync(db);
   tick();await send(59);
   assert.equal(report().daily.left,null);
-  assert.equal(report().daily.reason,'ledger-required');
+  assert.equal(report().daily.needsReconciliation,true);
 });
 
 test('duplicate daily threshold remains acknowledged after primary loss',async t=>{

@@ -109,9 +109,12 @@ sql.close();
 const reset=Math.floor(Date.now()/1000)+7200;
 await observe(seed,{dir:env.PLUGIN_DATA,read:async()=>({rateLimits:{limitId:'codex',planType:'prolite',
   primary:{windowDurationMins:10080,usedPercent:38,resetsAt:reset}}})});
-check(/shared ledger/);
+check(/Monitoring restored/);
 const date=doctor(env.PLUGIN_DATA).daily.date;
 env.CODEX_THREAD_ID='fixture-seed';
+assert.equal(doctor(env.PLUGIN_DATA).daily.status,'disabled');
+run(process.execPath,[entry,'configure',env.PLUGIN_DATA,date,'--user-authorized','dailyLimit=15']);
+check(/shared ledger/);
 run(process.execPath,[entry,'reconcile',env.PLUGIN_DATA,date,'69','7',String(reset),'--from-ledger']);
 check(/Monitoring restored/);
 assert.equal(doctor(env.PLUGIN_DATA).daily.left,8);

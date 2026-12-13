@@ -1,5 +1,7 @@
 import {validSessionId,advisoryPolicy} from './core.mjs';
 
+import {settings} from './settings.mjs';
+
 // Hooks are short-lived. Reuse the same formatter across cache, ledger and
 // warning checks while allowing a new process or explicit TZ change to rebind.
 let cachedZone,envZone;
@@ -63,7 +65,7 @@ export function track(record,state,now,work){
   if(!usable(state,now)||d?.date>date)return;
   if(!d||d.date!==date){
     if(!work)return;
-    record.day={date,timeZone,account:state.account,baseline:w.remaining,reset:w.resetsAt,
+    record.day={date,timeZone,...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
       start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{}};
     return;
   }
@@ -84,22 +86,24 @@ export function daily(record,state,now,id){
   const {date,timeZone}=period(record,now),d=record.day;
   const absent={date,timeZone,status:'uninitialized',left:null};
   if(!d||d.date<date)return absent;
+  const base=settings(d).dailyLimit;
+  if(base===null)return {...absent,status:'disabled',needsReconciliation:!!d.unverified};
   if(d.unverified)return {...absent,status:'unknown',reason:'ledger-required'};
   if(!point(d.baseline)||!point(d.start)||!point(d.low)||d.low>d.start||
      !Number.isSafeInteger(d.carry)||d.carry<0||!Array.isArray(d.overrides)||
      d.overrides.some((o,i)=>o.date!==d.date||!validSessionId(o.issuer)||
        !['shared','thread'].includes(o.scope)||o.revision!==i+1||
-       (o.limit!==null&&(!point(o.limit)||o.limit<=15))))
+       (o.limit!==null&&(!point(o.limit)||o.limit<1))))
     return {...absent,status:'unknown',reason:'invalid-daily-state'};
   const latest=scope=>d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
   const shared=latest('shared'),thread=latest('thread');
-  const limit=Math.max(shared?.limit??15,thread?.limit??0);
+  const limit=Math.max(base,shared?.limit??0,thread?.limit??0);
   const used=d.carry+d.start-d.low;
   const valid=!record.failed&&date===d.date&&!d.accountConflict&&(!d.account||state.account===d.account)&&usable(state,now)&&
     d.seen===weekly(state).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
   const left=valid?Math.max(0,limit-used):null;
   return {date,timeZone,status:!valid?'unknown':left===0?'limit-reached':'active',
-    baseline:d.baseline,reset:d.reset,used,limit,left,
+    baseline:d.baseline,low:d.low,reset:d.reset,used,limit,left,
     floor:valid?Math.max(0,d.low-left):null,
     overrides:d.overrides,reconciled:d.reconciled,revision:Math.max(shared?.revision??0,thread?.revision??0)};
 }
@@ -123,14 +127,20 @@ export function override(record,options,now){
     if(!point(baseline)||!Number.isSafeInteger(used)||used<current.used||used>200||used<baseline-d.low||
       !Number.isSafeInteger(reset)||Math.abs(reset-d.reset)>60||
       (d.reconciled&&baseline!==d.baseline))throw Error('Inconsistent ledger, reset mismatch or refund');
+    // A restored snapshot can predate a downward crossing followed by
+    // upward jitter. Preserve the verified minimum for this reset period.
+    const low=options.low??d.low;
+    if(!point(low)||low>d.low||used<d.start-low||used<baseline-low)
+      throw Error('Inconsistent low-water reading');
     delete d.unverified;
-    d.carry+=used-current.used;
+    d.carry=used-(d.start-low);
+    d.low=low;
     d.baseline=baseline;
     d.reconciled={issuer,at:now,used,reset};
     return daily(record,record.state,now,issuer);
   }
-  if(revoke===true?limit!==undefined:!point(limit)||limit<=15)
-    throw Error('Specify a total daily limit of 16–100 points or revoke');
+  if(revoke===true?limit!==undefined:!point(limit)||limit<=settings(record.day).dailyLimit)
+    throw Error('Specify a total above the base daily limit up to 100 or revoke');
   const log=record.day.overrides;
   const value=revoke===true?null:limit;
   const prior=log.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===issuer));

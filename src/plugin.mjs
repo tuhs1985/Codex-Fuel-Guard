@@ -4,6 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {checkpointDay,restoreDay} from './recovery.mjs';
+import {settings,configure,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
@@ -192,7 +193,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const saved=db.prepare('SELECT body FROM cache WHERE id=1').get();
     const record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
-    const guard=new Guard(record.state);
+    const guard=new Guard(record.state,settings(record.day));
     const saveRecipient=sessionStore(db,guard.state,id);
     const t=now();
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
@@ -229,7 +230,10 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       track(record,state,now(),name!=='SessionStart');
       // The CLI never enables initialization. A new profile and total
       // data loss are indistinguishable until the ledger is reconciled.
-      if(first&&record.day&&!initialize)record.day.unverified=true;
+      if(first&&record.day&&!initialize){
+        record.day.settings=settings(null);
+        record.day.unverified=true;
+      }
       const pending=guard.pending(id,now(),!deliver);
       const budgetNotice=dailyWarning(record,state,now(),id,!deliver);
       for(const item of budgetNotice?[...pending,budgetNotice]:pending){
@@ -247,6 +251,10 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const storageDown=deliver&&fs.existsSync(marker);
     if(deliver){
       const issue=monitoring(record,state,now(),name);
+      if(!issue&&record.day?.unverified&&record.day.settings?.dailyLimit===null&&!record.day.informed){
+        advice.push('[FUEL GUARD] Daily limit off. If restoring a profile, verify the shared ledger before spending.');
+        record.day.informed=true;
+      }
       if(issue&&(!session.monitoringDown||issue===ledgerIssue&&session.monitoringDown!==issue)&&!storageDown)
         advice.push('[FUEL GUARD] '+issue+'. Verify spending before continuing.');
       else if(!issue&&(session.monitoringDown||storageDown))
@@ -299,7 +307,8 @@ export function changeAllowance(dir,options,now=Date.now()){
     db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
     const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
     restoreDay(dir,record);
-    const result=override(record,options,now);
+    const result=options.operation==='configure'?
+      configure(record,options,daily(record,record.state,now,options.issuer).date):override(record,options,now);
     checkpointDay(dir,record);
     db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(record));
     db.exec('COMMIT');
@@ -349,7 +358,7 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
       allowance.status==='unknown'||(record.day&&!record.recoveryDigest)?'degraded':
       result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
+    return {...result,settings:settings(record.day),mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket})=>({minutes,remaining,bucket})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch{return {...result,health:'storage-unavailable'};}
@@ -357,11 +366,18 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv[2]==='reconcile'){
-    const [dir,date,baseline,used,reset,flag,...extra]=process.argv.slice(3);
-    if(extra.length||flag!=='--from-ledger')throw Error('Explicit --from-ledger required');
+  if(process.argv[2]==='configure'){
+    const [dir,date,flag,...args]=process.argv.slice(3);
+    if(flag!=='--user-authorized')throw Error('Explicit --user-authorized required');
+    console.log(JSON.stringify(changeAllowance(dir,{operation:'configure',date,
+      issuer:process.env.CODEX_THREAD_ID,authorized:true,changes:parseChanges(args)})));
+  }else if(process.argv[2]==='reconcile'){
+    const [dir,date,baseline,used,reset,...tail]=process.argv.slice(3);
+    const low=tail[0]?.startsWith('--low=')?Number(tail.shift().slice(6)):undefined;
+    const [flag,...extra]=tail;
+    if(![baseline,used,reset].every(n=>/^\d+$/.test(n))||extra.length||flag!=='--from-ledger')throw Error('Explicit --from-ledger required');
     console.log(JSON.stringify(changeAllowance(dir,{issuer:process.env.CODEX_THREAD_ID,date,
-      operation:'reconcile',authorized:true,scope:'shared',baseline:Number(baseline),
+      operation:'reconcile',low,authorized:true,scope:'shared',baseline:Number(baseline),
       used:Number(used),reset:Number(reset)}),null,2));
   }else if(process.argv[2]==='override'){
     const [dir,date,scope,value,flag,...extra]=process.argv.slice(3);

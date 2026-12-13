@@ -27,7 +27,7 @@ for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
     statusMessage:advisories?'Fuel Guard preview (advisories)':'Fuel Guard preview (shadow)'}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
-for(const file of ['plugin','recovery','allowance','core','credits','protocol','discovery']){
+for(const file of ['plugin','recovery','settings','allowance','core','credits','protocol','discovery']){
   fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(plugin,file+'.mjs'));
 }
 console.log(root);
