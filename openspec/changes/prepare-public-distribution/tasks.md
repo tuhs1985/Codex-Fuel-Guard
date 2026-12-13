@@ -2,9 +2,9 @@
 
 ## 1. v0.4.0 distribution feasibility
 
-- [ ] 1.1 Test archive import on a disposable Windows desktop profile. Record build, accepted archive type, hook registration, trust and targeted synthetic receipt or the exact blocker.
-- [ ] 1.2 Remove machine-specific build paths. Verify a portable package on a second profile, including missing runtime diagnostics and removal alongside unrelated hooks.
-- [ ] 1.3 If archive import fails, exercise a Git-backed source with the same package. Document only proven installation paths and verify the instructions on a clean profile.
+- [x] 1.1 Test archive import on a disposable Windows desktop profile. Record build, accepted archive type, hook registration, trust and targeted synthetic receipt or the exact blocker.
+- [x] 1.2 Remove machine-specific build paths. Verify a portable package on a second profile, including missing runtime diagnostics and removal alongside unrelated hooks.
+- [x] 1.3 If archive import fails, exercise a Git-backed source with the same package. Document only proven installation paths and verify the instructions on a clean profile.
 
 ## 2. Persistent Mode investigation across milestones
 

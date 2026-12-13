@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
-// Keep the candidate separate from every previously registered marketplace.
+const {version}=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url)));
 const advisories=process.argv.includes('--advisories');
-export const root=fileURLToPath(new URL(advisories?'../.local/rc-0.3.3-advisories/':'../.local/rc-0.3.3-shadow/',import.meta.url));
+const staging=fileURLToPath(new URL('../.local/',import.meta.url));
+fs.mkdirSync(staging,{recursive:true});
+export const root=fs.mkdtempSync(path.join(staging,'fuel-'+version+(advisories?'-advisories-':'-shadow-')));
 const plugin=path.join(root,'plugins/fuel-guard-preview');
 function json(file,value){
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -16,12 +18,12 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version:'0.3.3',description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
+  name:'fuel-guard-preview',version,description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
   hooks[event]=[{hooks:[{type:'command',timeout:3,
-    command:'& "'+process.execPath+'" --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"'+(advisories?' --advisories':''),
+    command:'$node=Join-Path $env:ProgramFiles "nodejs\\node.exe"; if (!(Test-Path -LiteralPath $node)) { Write-Error "Fuel Guard requires the standard Windows Node.js 24 installation"; exit 1 }; & $node --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"'+(advisories?' --advisories':''),
     statusMessage:advisories?'Fuel Guard preview (advisories)':'Fuel Guard preview (shadow)'}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});

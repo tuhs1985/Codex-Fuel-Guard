@@ -1,5 +1,6 @@
 // Run from ordinary Windows with a signed-in Codex profile after building.
 import fs from 'node:fs';
+import {root as marketplace} from './build-plugin.mjs';
 import {execFileSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -7,7 +8,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 
 const root=fileURLToPath(new URL('../.local/',import.meta.url));
-const entry=path.join(root,'rc-0.3.3-shadow/plugins/fuel-guard-preview/plugin.mjs');
+const entry=path.join(marketplace,'plugins/fuel-guard-preview/plugin.mjs');
 const dir=fs.mkdtempSync(path.join(root,'real-read-'));
 console.log('Shadow data',dir);
 let sample;

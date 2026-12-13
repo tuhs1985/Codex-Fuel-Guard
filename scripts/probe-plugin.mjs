@@ -1,7 +1,7 @@
 // Local-only marketplace installation. No changes to the signed-in profile.
 import {root as marketplace} from './build-plugin.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
@@ -16,7 +16,38 @@ const env={...process.env,CODEX_HOME:lab,PLUGIN_DATA:path.join(lab,'test-data')}
 const run=(exe,args,input)=>execFileSync(exe,args,{env,input,encoding:'utf8',windowsHide:true,timeout:10000});
 const install=(...args)=>JSON.parse(run(executable,['plugin',...args,'--json']));
 const advisories=process.argv.includes('--advisories');
-install('marketplace','add',marketplace);
+const other=JSON.stringify({hooks:{SessionStart:[{hooks:[{type:'command',command:'Write-Output independent'}]}]}});
+const outside=path.join(lab,'hooks.json');
+fs.writeFileSync(outside,other);
+let source=marketplace;
+if(process.argv.includes('--archive')){
+  const zip=path.join(lab,'distribution.zip');
+  run('tar.exe',['-a','-cf',zip,'-C',marketplace,'.']);
+  for(const args of [['add',zip],['marketplace','add',zip]]){
+    const r=spawnSync(executable,['plugin',...args],{env,encoding:'utf8',windowsHide:true,timeout:8000});
+    console.log('ZIP',args[0],r.status,r.stderr.slice(-350));
+    assert.ok(r.status>0,'Archive behavior changed. Inspect the disposable profile.');
+  }
+  source=path.join(lab,'extracted source');
+  fs.mkdirSync(source);
+  run('tar.exe',['-xf',zip,'-C',source]);
+}
+if(process.argv.includes('--git')){
+  // Exercise Codex Git acquisition without contacting any remote host.
+  const checkout=path.join(lab,'repository');
+  fs.cpSync(marketplace,checkout,{recursive:true});
+  const git=(...args)=>run('git',['-C',checkout,...args]);
+  env.GIT_CONFIG_GLOBAL=path.join(lab,'fixture.gitconfig');
+  env.GIT_CONFIG_NOSYSTEM='1';
+  env.GIT_ALLOW_PROTOCOL='file';
+  env.GIT_TERMINAL_PROMPT='0';
+  git('init','-q','-b','main');
+  git('add','.');
+  git('-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','-qm','fixture');
+  source='https://example.invalid/fuel-fixture.git';
+  git('config','--global','url.'+pathToFileURL(checkout).href+'.insteadOf',source);
+}
+install('marketplace','add',source);
 const {installedPath,pluginId}=install('add','fuel-guard-preview@fuel-guard-lab');
 const rpc=new AppServer({executable,codexHome:lab});
 const cwds=['alpha','beta'].map(name=>path.join(lab,name));
@@ -85,3 +116,11 @@ run(process.execPath,[entry,'reconcile',env.PLUGIN_DATA,date,'69','7',String(res
 check(/Monitoring restored/);
 assert.equal(doctor(env.PLUGIN_DATA).daily.left,8);
 console.log('Packaged outage, ledger reconciliation and recovery passed.');
+const missing=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','$env:ProgramFiles=$env:PLUGIN_DATA; '+commands.get('posttooluse')],{
+  input:'{}',encoding:'utf8',windowsHide:true,env:{...env,ProgramFiles:lab},timeout:5000});
+assert.notEqual(missing.status,0);
+assert.match(missing.stderr,/Node\.js 24/);
+install('remove',pluginId);
+assert.equal(fs.readFileSync(outside,'utf8'),other);
+assert.ok(!fs.existsSync(entry));
+console.log('Missing Node and uninstall isolation passed.');
