@@ -1,0 +1,134 @@
+import {validSessionId,advisoryPolicy} from './core.mjs';
+
+const localZone=()=>new Intl.DateTimeFormat().resolvedOptions().timeZone;
+export function localDay(at,timeZone=localZone()){
+  return new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
+}
+
+// Hold the original period until both calendars have advanced. Travelling
+// east or west cannot create another daily grant just by changing clocks.
+function period(record,now){
+  const d=record.day,zone=localZone();
+  if(d?.timeZone&&zone!==d.timeZone&&
+    (localDay(now,d.timeZone)<=d.date||localDay(now,zone)<=d.date)){
+    return {date:d.date,timeZone:d.timeZone};
+  }
+  return {date:localDay(now,zone),timeZone:zone};
+}
+const weekly=state=>state.windows['codex:10080'];
+const point=n=>Number.isInteger(n)&&n>=0&&n<=100;
+
+export function detectPlan(raw){
+  const map=raw.rateLimitsByLimitId;
+  const bucket=map&&Object.keys(map).length?map.codex:raw.rateLimits;
+  const label=bucket?.planType??(bucket&&raw.rateLimits?.limitId==='codex'?raw.rateLimits.planType:null);
+  const type=typeof label==='string'&&/^[a-z0-9_-]{1,40}$/i.test(label)?label.toLowerCase():'unknown';
+  const family=['pro','prolite','pro_lite','pro_100','pro_200','pro_500'].includes(type)?'pro':
+    type==='plus'?'plus':'unknown';
+  const slots=[bucket?.primary,bucket?.secondary].filter(x=>x!=null);
+  // Never hide a malformed, unexpected or explicitly reported extra window.
+  const weeklyOnly=family==='pro'&&slots.length===1&&slots[0].windowDurationMins===10080;
+  return {type,family,weeklyOnly};
+}
+
+function usable(state,now){
+  const w=weekly(state);
+  return w?.available&&point(w.remaining)&&w.seenAt===state.lastSample&&
+    w.seenAt<=now&&now-w.seenAt<=90000&&localDay(w.seenAt)===localDay(now)&&
+    Number.isSafeInteger(w.resetsAt)&&w.resetsAt>now/1000;
+}
+
+// Serialized by the same SQLite transaction as the observation. Each hook
+// contributes a shared account reading, never a per-session spending delta.
+export function track(record,state,now,work){
+  const {date,timeZone}=period(record,now),w=weekly(state);
+  let d=record.day;
+  if(!usable(state,now)||d?.date>date)return;
+  if(!d||d.date!==date){
+    if(!work)return;
+    record.day={date,timeZone,account:state.account,baseline:w.remaining,reset:w.resetsAt,
+      start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{}};
+    return;
+  }
+  if(d.account&&state.account!==d.account){d.accountConflict=true;return;}
+  d.account??=state.account;
+  if(d.accountConflict||w.seenAt<=d.seen)return;
+  if(Math.abs(w.resetsAt-d.reset)>60){
+    // Never grant a new allowance on a premature reset-id jump.
+    if(w.resetsAt<d.reset||w.seenAt<d.reset*1000)return;
+    d.carry+=d.start-d.low;
+    d.start=d.low=100;
+    d.reset=w.resetsAt;
+  }
+  d.low=Math.min(d.low,w.remaining);
+  d.seen=w.seenAt;
+}
+
+export function daily(record,state,now,id){
+  const {date,timeZone}=period(record,now),d=record.day;
+  const absent={date,timeZone,status:'uninitialized',left:null};
+  if(!d||d.date<date)return absent;
+  const latest=scope=>d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
+  const shared=latest('shared'),thread=latest('thread');
+  const limit=Math.max(shared?.limit??15,thread?.limit??0);
+  const used=d.carry+d.start-d.low;
+  const valid=!record.failed&&date===d.date&&!d.accountConflict&&usable(state,now)&&
+    d.seen===weekly(state).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
+  const left=valid?Math.max(0,limit-used):null;
+  return {date,timeZone,status:!valid?'unknown':left===0?'limit-reached':'active',
+    baseline:d.baseline,reset:d.reset,used,limit,left,
+    floor:valid?Math.max(0,d.low-left):null,
+    overrides:d.overrides,reconciled:d.reconciled,revision:Math.max(shared?.revision??0,thread?.revision??0)};
+}
+
+export function override(record,options,now){
+  const {issuer,date,scope,authorized,revoke,floor}=options;
+  let {limit}=options;
+  if(!validSessionId(issuer)||authorized!==true||date!==period(record,now).date||
+    !['shared','thread'].includes(scope))throw Error('Explicit authorization, granting thread, current budget date and scope required');
+  const current=daily(record,record.state,now,issuer);
+  if(current.left===null)throw Error('Fresh daily accounting required');
+  if(floor!==undefined){
+    if(!point(floor)||limit!==undefined||revoke||floor>record.day.low)throw Error('Invalid weekly floor');
+    limit=current.used+record.day.low-floor;
+  }
+  if(options.operation==='reconcile'){
+    const {baseline,used,reset}=options,d=record.day;
+    if(!point(baseline)||!Number.isSafeInteger(used)||used<current.used||used>200||
+      !Number.isSafeInteger(reset)||Math.abs(reset-d.reset)>60||
+      (d.reconciled&&baseline!==d.baseline))throw Error('Inconsistent ledger, reset mismatch or refund');
+    d.carry+=used-current.used;
+    d.baseline=baseline;
+    d.reconciled={issuer,at:now,used,reset};
+    return daily(record,record.state,now,issuer);
+  }
+  if(revoke===true?limit!==undefined:!point(limit)||limit<=15)
+    throw Error('Specify a total daily limit of 16–100 points or revoke');
+  const log=record.day.overrides;
+  const value=revoke===true?null:limit;
+  const prior=log.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===issuer));
+  if(prior?.limit!==value)log.push({date,issuer,scope,limit:value,floor,at:now,revision:log.length+1});
+  return daily(record,record.state,now,issuer);
+}
+
+export function dailyWarning(record,state,now,id){
+  const d=daily(record,state,now,id);
+  if(d.left===null||d.left>5)return;
+  const threshold=d.left===0?0:d.left<=2?2:5;
+  const prior=record.day.notified[id];
+  if(prior?.revision===d.revision&&prior.threshold<=threshold)return;
+  record.day.notified[id]={revision:d.revision,threshold};
+  const action=threshold===0?'Preserve state and ask for explicit authorization before further spending.':
+    threshold===2?'Checkpoint before substantial work.':'Avoid expanding scope.';
+  return {key:'daily',threshold,text:'[FUEL GUARD] Shared daily allowance '+d.left+
+    ' points left ('+d.used+'/'+d.limit+' used, '+d.timeZone+'). '+action};
+}
+
+export function quotaAdvice(event,state,plan){
+  const window=state.windows[event.key];
+  if(window?.minutes!==10080||plan?.family!=='pro')return event.text;
+  const action=event.threshold<=5?'Preserve a handoff if pausing.':
+    event.threshold<=10?'Prioritize the current objective.':'Pace remaining work until reset.';
+  return '[FUEL GUARD] Weekly '+window.bucket+' allowance '+window.remaining+
+    '% remaining. '+action+' '+advisoryPolicy;
+}

@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
-const root=fileURLToPath(new URL('../.local/plugin-market/',import.meta.url));
+// Never rebuild in the marketplace registered by the live 0.2.x trial.
+const advisories=process.argv.includes('--advisories');
+const root=fileURLToPath(new URL(advisories?'../.local/plan-advisories/':'../.local/plan-shadow/',import.meta.url));
 const plugin=path.join(root,'plugins/fuel-guard-preview');
 function json(file,value){
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -14,16 +16,16 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version:'0.2.2',description:'Silent shadow monitoring plus an explicitly armed one-time synthetic test.'
+  name:'fuel-guard-preview',version:'0.3.0',description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
 });
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
   hooks[event]=[{hooks:[{type:'command',timeout:3,
-    command:'& "'+process.execPath+'" --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"',
-    statusMessage:'Fuel Guard preview (shadow)'}]}];
+    command:'& "'+process.execPath+'" --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"'+(advisories?' --advisories':''),
+    statusMessage:advisories?'Fuel Guard preview (advisories)':'Fuel Guard preview (shadow)'}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
-for(const file of ['plugin','core','credits','protocol','discovery']){
+for(const file of ['plugin','allowance','core','credits','protocol','discovery']){
   fs.copyFileSync(new URL('../src/'+file+'.mjs',import.meta.url),path.join(plugin,file+'.mjs'));
 }
 console.log(root);

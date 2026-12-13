@@ -7,7 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 
 const root=fileURLToPath(new URL('../.local/',import.meta.url));
-const entry=path.join(root,'plugin-market/plugins/fuel-guard-preview/plugin.mjs');
+const entry=path.join(root,'plan-shadow/plugins/fuel-guard-preview/plugin.mjs');
 const dir=fs.mkdtempSync(path.join(root,'real-read-'));
 console.log('Shadow data',dir);
 let sample;

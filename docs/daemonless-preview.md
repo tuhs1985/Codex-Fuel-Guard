@@ -1,5 +1,7 @@
 # Fuel Guard 0.2.2 shadow trial
 
+Historical trial record. For the current branch use [0.3.0 allowance and isolated packaging instructions](plugin-allowance.md). Current build scripts leave the registered 0.2.2 marketplace untouched.
+
 This package records advisory decisions locally. Real crossings and failures stay silent. A single explicitly armed synthetic test can emit additional context on PostToolUse. There is no switch to enable production delivery. Keep the Windows daemon, startup entry, global instructions and original trusted handlers enabled.
 
 ## Reproduce in isolation

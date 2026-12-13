@@ -68,6 +68,8 @@ test('missing identity, unsupported events and failed quota reads stay quiet',as
 });
 test('eight concurrent hook processes share one cold read and record once per recipient',async t=>{
   const dir=temporary(t);
+  const cold=sample(85);
+  cold.rateLimits.secondary.resetsAt=Math.floor(Date.now()/1000)+7200;
   const script=`
     import {observe} from './src/plugin.mjs';
     import fs from 'node:fs';
@@ -75,7 +77,7 @@ test('eight concurrent hook processes share one cold read and record once per re
       dir:process.env.PLUGIN_DATA,read:async()=>{
         fs.appendFileSync(process.env.PLUGIN_DATA+'/reads','x');
         await new Promise(r=>setTimeout(r,650));
-        return ${JSON.stringify(sample(85))};
+        return ${JSON.stringify(cold)};
       }});
   `;
   const results=await Promise.all(Array.from({length:8},(_,i)=>new Promise((resolve,reject)=>{
@@ -89,6 +91,8 @@ test('eight concurrent hook processes share one cold read and record once per re
   assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
   assert.ok(results.every(x=>x===null));
   assert.equal(doctor(dir).history.length,4);
+  assert.equal(doctor(dir).daily.baseline,80);
+  assert.equal(doctor(dir).daily.used,0);
 });
 test('lock contention and stalled reader share the same deadline',async t=>{
   const {DatabaseSync}=await import('node:sqlite');

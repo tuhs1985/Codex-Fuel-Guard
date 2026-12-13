@@ -14,7 +14,8 @@ const executable=discoverCodex({env:{LOCALAPPDATA:path.join(process.env.USERPROF
 const env={...process.env,CODEX_HOME:lab,PLUGIN_DATA:path.join(lab,'test-data')};
 const run=(exe,args,input)=>execFileSync(exe,args,{env,input,encoding:'utf8',windowsHide:true,timeout:10000});
 const install=(...args)=>JSON.parse(run(executable,['plugin',...args,'--json']));
-install('marketplace','add',path.join(root,'plugin-market'));
+const advisories=process.argv.includes('--advisories');
+install('marketplace','add',path.join(root,advisories?'plan-advisories':'plan-shadow'));
 const {installedPath,pluginId}=install('add','fuel-guard-preview@fuel-guard-lab');
 const rpc=new AppServer({executable,codexHome:lab});
 const cwds=['alpha','beta'].map(name=>path.join(lab,name));
@@ -40,13 +41,15 @@ await observe(payload('fixture-seed','SessionStart'),{dir:env.PLUGIN_DATA,
 for(const [i,event] of ['SessionStart','UserPromptSubmit','PostToolUse'].entries()){
   const input=JSON.stringify({...payload('fixture-'+i,event),cwd:cwds[i%2]});
   const invoke=()=>run('powershell.exe',['-NoProfile','-NonInteractive','-Command',commands.get(event.toLowerCase())],input);
-  assert.equal(invoke(),'');
+  const first=invoke();
+  if(advisories)assert.match(JSON.parse(first).hookSpecificOutput.additionalContext,/5-hour.*10%/);
+  else assert.equal(first,'');
   assert.equal(invoke(),'');
   const report=doctor(env.PLUGIN_DATA);
   assert.equal(report.history.length,i+2);
   assert.equal(report.history.at(-1).threshold,10);
   assert.equal(report.history.at(-1).event,event);
-  console.log(event,'one recorded 10% crossing, both calls silent');
+  console.log(event,'one recorded 10% crossing',advisories?'first output only':'both silent');
 }
 armTest(env.PLUGIN_DATA,'fixture-2');
 const post=id=>run('powershell.exe',['-NoProfile','-NonInteractive','-Command',commands.get('posttooluse')],

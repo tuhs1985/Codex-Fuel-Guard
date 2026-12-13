@@ -7,6 +7,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
+import {detectPlan,track,daily,dailyWarning,override,quotaAdvice,localDay} from './allowance.mjs';
 
 const database=dir=>path.join(dir,'shadow.sqlite');
 const failureFile=dir=>path.join(dir,'shadow-failure.json');
@@ -14,7 +15,7 @@ const fingerprint=id=>createHash('sha256').update(id).digest('hex').slice(0,16);
 const events=['SessionStart','UserPromptSubmit','PostToolUse'];
 const remaining=end=>Math.max(0,Math.floor(end-performance.now()));
 
-// Only a fixed, explicitly armed simulation may produce model-visible output.
+// The default shadow package only emits an explicitly armed simulation.
 export function armTest(dir,id,at=Date.now()){
   hookIdentity({session_id:id});
   const file=path.join(dir,'delivery-test.json');
@@ -100,7 +101,7 @@ async function acquire(db,end){
 }
 
 export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
-  now=Date.now,budget=2200}={}){
+  now=Date.now,budget=2200,deliver}={}){
   const start=performance.now(),end=start+budget;
   if(!events.includes(event?.hook_event_name))return;
   if(!dir||!path.isAbsolute(dir))throw Error('Plugin data unavailable');
@@ -117,11 +118,13 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     const guard=new Guard(record.state);
     const t=now();
-    const cached=!!record.at&&t>=record.at&&t-record.at<15000;
+    const cached=!!record.at&&t>=record.at&&t-record.at<15000&&
+      localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
       try{
         const raw=await refresh(read,end);
         guard.update(raw,now());
+        record.plan=detectPlan(raw);
         guard.prune();
         record.failed=false;
       }catch(e){
@@ -129,32 +132,53 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         failure(dir,e.message==='quota-timeout'?'quota-timeout':'quota-read',start);
       }
       record.at=now();
+      record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
     }
     const state=guard.state;
     const recipient=fingerprint(id);
     const name=event.hook_event_name;
     record.counts[name]=(record.counts[name]??0)+1;
+    const advice=[];
     if(!record.failed){
       guard.attach(id,'plugin','hook',null,now(),sessionId);
+      track(record,state,now(),name!=='SessionStart');
       const pending=guard.pending(id,now());
-      for(const {key,threshold} of pending){
-        record.history.push({recipient,at:now(),event:name,key,threshold});
+      const budgetNotice=dailyWarning(record,state,now(),id);
+      for(const item of budgetNotice?[...pending,budgetNotice]:pending){
+        const {key,threshold}=item;
+        const text=quotaAdvice(item,state,record.plan);
+        advice.push(text);
+        record.history.push({recipient,at:now(),event:name,key,threshold,text,plan:record.plan.type});
       }
       record.history=record.history.slice(-64);
-      // Only the shadow simulation advances. No production state or stdout.
+      // A failed output write rolls back this transaction for the next boundary.
+      if(deliver&&advice.length)await deliver({hookSpecificOutput:{
+        hookEventName:name,additionalContext:advice.join('\n')}});
       guard.acknowledge(id,pending);
     }
-    record.last={at:now(),event:name,recipient,cached,elapsedMs:Math.round(performance.now()-start)};
+    record.last={at:now(),event:name,recipient,cached,mode:deliver?'advisories':'shadow',elapsedMs:Math.round(performance.now()-start)};
     db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)').run(JSON.stringify({...record,state}));
     db.exec('COMMIT');
-    return {unavailable:record.failed};
+    return {unavailable:record.failed,advice};
   }catch(e){
     failure(dir,e.message==='lock-timeout'?'lock-timeout':phase,start);
     throw e;
   }finally{db?.close();}
 }
 
-export function doctor(dir,now=Date.now()){
+export function changeAllowance(dir,options,now=Date.now()){
+  const db=new DatabaseSync(database(dir));
+  try{
+    db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
+    const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    const result=override(record,options,now);
+    db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(record));
+    db.exec('COMMIT');
+    return result;
+  }finally{db.close();}
+}
+
+export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
   const result={mode:'shadow',health:'unobserved',lastFailure:null};
   if(!dir||!path.isAbsolute(dir))return {...result,health:'missing-data-path'};
   let db;
@@ -162,18 +186,19 @@ export function doctor(dir,now=Date.now()){
     if(fs.existsSync(failureFile(dir)))result.lastFailure=JSON.parse(fs.readFileSync(failureFile(dir),'utf8'));
     if(!fs.existsSync(database(dir)))return result.lastFailure?{...result,health:'unavailable'}:result;
     db=new DatabaseSync(database(dir),{readOnly:true});
-    const {state,last,counts,history,failed}=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+    const {state,last,counts,history,failed,plan}=record;
     const fresh=x=>x.available&&x.seenAt<=now&&now-x.seenAt<=90000;
     const windows=Object.values(state.windows).filter(w=>fresh(w)&&(!w.resetsAt||now<w.resetsAt*1000));
     const credits=Object.values(state.credits).filter(fresh);
     const coverageOf=x=>failed||!x?.available?'unavailable':
       !fresh(x)?'stale':x.resetsAt&&now>=x.resetsAt*1000?'expired':'fresh';
-    const coverage={fiveHour:coverageOf(state.windows['codex:300']),
+    const coverage={fiveHour:plan?.weeklyOnly&&!failed&&fresh({available:true,seenAt:state.lastSample})?'not-applicable':coverageOf(state.windows['codex:300']),
       weekly:coverageOf(state.windows['codex:10080']),credits:coverageOf(state.credits.codex)};
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
       result.lastFailure?.at>last.at?'degraded':
-      [300,10080].every(m=>windows.some(w=>w.bucket==='codex'&&w.minutes===m))?'healthy':'degraded';
-    return {...result,health,coverage,last,counts,history,sample:state.lastSample,
+      coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
+    return {...result,mode:last.mode??'shadow',health,plan,daily:daily(record,state,now,id),coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket})=>({minutes,remaining,bucket})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch{return {...result,health:'storage-unavailable'};}
@@ -181,7 +206,19 @@ export function doctor(dir,now=Date.now()){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv[2]==='arm-test'){
+  if(process.argv[2]==='reconcile'){
+    const [dir,date,baseline,used,reset,flag,...extra]=process.argv.slice(3);
+    if(extra.length||flag!=='--from-ledger')throw Error('Explicit --from-ledger required');
+    console.log(JSON.stringify(changeAllowance(dir,{issuer:process.env.CODEX_THREAD_ID,date,
+      operation:'reconcile',authorized:true,scope:'shared',baseline:Number(baseline),
+      used:Number(used),reset:Number(reset)}),null,2));
+  }else if(process.argv[2]==='override'){
+    const [dir,date,scope,value,flag,...extra]=process.argv.slice(3);
+    if(extra.length||flag!=='--user-authorized')throw Error('Explicit --user-authorized required');
+    const options={issuer:process.env.CODEX_THREAD_ID,date,scope,authorized:true,
+      ...(value==='revoke'?{revoke:true}:/^floor=\d+$/.test(value)?{floor:Number(value.slice(6))}:{limit:Number(value)})};
+    console.log(JSON.stringify(changeAllowance(dir,options),null,2));
+  }else if(process.argv[2]==='arm-test'){
     armTest(process.argv[3],process.env.CODEX_THREAD_ID);
   }else if(process.argv[2]==='doctor'){
     const data=process.argv[3]||process.env.PLUGIN_DATA;
@@ -198,11 +235,13 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       }
       clearTimeout(timeout);
       const event=JSON.parse(input.replace(/^\uFEFF/,''));
+      let deliver=process.argv[2]==='--advisories'?output=>new Promise((resolve,reject)=>
+        process.stdout.write(JSON.stringify(output),err=>err?reject(err):resolve())):undefined;
       if(dir&&path.isAbsolute(dir)){
         const test=takeTest(event,dir);
-        if(test)process.stdout.write(JSON.stringify(test));
+        if(test){process.stdout.write(JSON.stringify(test));deliver=undefined;}
       }
-      await observe(event,{budget:remaining(2200)}).catch(()=>{});
+      await observe(event,{budget:remaining(2200),deliver}).catch(()=>{});
     }catch{
       if(dir&&path.isAbsolute(dir))failure(dir,'input',start);
     }finally{clearTimeout(timeout);}
