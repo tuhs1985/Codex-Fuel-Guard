@@ -18,7 +18,8 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version,author:{name:'Chaosbrand Workshop'},skills:'./skills/',
+  name:'fuel-guard-preview',version,license:'MIT',author:{name:'Chaosbrand Workshop'},skills:'./skills/',
+  extensions:{'com.openai':{onboardingSkill:'./skills/fuel-configure/SKILL.md'}},
   interface:{
     developerName:'Chaosbrand Workshop',category:'Other',
     capabilities:['Quota warnings','Daily allowance tracking','Credit balance alerts'],
@@ -41,4 +42,5 @@ for(const file of ['plugin','recovery','diagnostics','settings','allowance','cor
 }
 fs.cpSync(new URL('../skills/',import.meta.url),path.join(plugin,'skills'),{recursive:true});
 fs.cpSync(new URL('../assets/',import.meta.url),path.join(plugin,'assets'),{recursive:true});
+fs.copyFileSync(new URL('../LICENSE',import.meta.url),path.join(plugin,'LICENSE'));
 console.log(root);

@@ -17,7 +17,7 @@ for(const file of ['README.md','PRIVACY.md','NOTICES.md','docs/diagnostics.md',
   fs.copyFileSync(path.join(repo,file),path.join(root,file));
 }
 const readme=path.join(root,'README.md');
-fs.writeFileSync(readme,fs.readFileSync(readme,'utf8').replace('(assets/icon.png)','(plugins/fuel-guard-preview/assets/icon.png)'));
+fs.writeFileSync(readme,fs.readFileSync(readme,'utf8').replace('(assets/icon.png)','(plugins/fuel-guard-preview/assets/icon.png)').replace('(LICENSE)','(plugins/fuel-guard-preview/LICENSE)'));
 // Keep ZIP bytes stable across Windows Git line-ending settings.
 for(const member of audit(root).keys()){
   if(member.endsWith('.png'))continue;

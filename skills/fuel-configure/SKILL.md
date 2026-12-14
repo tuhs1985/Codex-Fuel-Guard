@@ -3,12 +3,29 @@ name: fuel-configure
 description: Configure Fuel Guard profile-wide thresholds, credit intervals or optional daily limits at the user’s explicit request. Excludes temporary grants.
 ---
 
-# Fuel Configure
+# Fuel Guard Settings
 
 On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
 
-Run `& $node $entry status --profile`. Verify installation.id and version before any write. If --profile fails, stop without guessing another data directory. Preserve existing settings unless explicitly changed. On first use present defaults of 20%, 10%, 5% and 25-credit intervals. Daily guidance is opt-in with no assumed spending limit. Ask for the user's policy or explicit off. Distinguish existing preferences from defaults. Require the actual CODEX_THREAD_ID, a fresh account reading, a current work date and explicit user authorization for each change. If the intended scope or value is unclear ask. These settings affect the entire profile. Never infer permission from a quota warning.
+Run `& $node $entry status --profile --read-only`. Verify installation.id and version. If identity or current values are uncertain, stop and explain how to run Fuel Doctor. Never substitute another installation.
 
-Use `& $node $entry configure --profile DATE --user-authorized KEY=VALUE`. Substitute the date from daily.date. Supply only requested changes as separate arguments. Quote comma lists in PowerShell. Supported settings are thresholds (1 to 10 distinct integers from 1 to 99, comma-separated), creditStep (1 to 1000000) and dailyLimit (1 to 100 or off). Active grants must be revoked by their authorized scope before changing the daily limit.
+## Open settings
+
+When the user opens setup or asks to review settings, show one compact table in chat. Show actual stored values first. Distinguish a new unconfigured profile from an explicit off choice. Offer one or more edits by number or name, or keep everything. Use choice controls if available and accept custom values in chat. Do not require the user to type commands.
+
+| Setting | How to display it | Choices |
+|---|---|---|
+| 1. Five-hour warnings | settings.thresholds as remaining percentages | 20, 10, 5 by default or custom |
+| 2. Weekly warnings | settings.weeklyThresholds if present, otherwise linked to row 1 | Link to row 1 or enter separate percentages |
+| 3. Daily allowance | settings.dailyLimit and daily.status, with daily.timeZone | 1–100 weekly percentage points per local day or off |
+| 4. Credit alerts | settings.creditStep | Every 25 credits by default or a custom positive integer up to 1,000,000 |
+
+If five-hour coverage is not applicable, label row 1 as the base list. Only weekly warnings fire on a weekly-only plan. Explain that linked lists change together. When changing only five-hour warnings on a linked profile, pin the old weekly list in the same update. These are advisory preferences. They do not alter the provider's allowance. Never infer a spending grant or reset a verified baseline.
+
+## Save changes
+
+Preview changed rows with old and new values and ask for confirmation before saving menu edits. Cancel, keep, or simply viewing settings must never write. For a direct explicit request change only the requested settings. Require the actual CODEX_THREAD_ID, a fresh weekly reading, a current work date and explicit authorization. Recheck before saving. If the date or affected values changed, refresh the preview and ask again.
+
+Apply all approved changes in one `& $node $entry configure --profile DATE --user-authorized KEY=VALUE` command. Use daily.date. Quote comma lists in PowerShell. Only use validated integers. Supported keys are thresholds, weeklyThresholds, creditStep and dailyLimit. Percentage lists contain 1–10 distinct integers from 1 to 99. Use weeklyThresholds=inherit to link and dailyLimit=off to disable. Never revoke an active extension automatically. Re-read status, verify each change and report any failure.
 
 If the first day is unverified, request independent current-day evidence before using `& $node $entry reconcile --profile DATE BASELINE USED RESET --low=LOW --from-ledger`. Use Unix reset seconds and the minimum for that weekly period. Never invent earlier spending. Otherwise wait for the next verified local day. Re-read status and report the resulting policy and any uncertainty.

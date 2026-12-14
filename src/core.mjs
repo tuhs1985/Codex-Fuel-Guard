@@ -38,6 +38,9 @@ export const defaults = {
   pollSeconds: 15,
   staleSeconds: 90,
 };
+export function thresholdsFor(config,minutes){
+  return minutes===10080&&config.weeklyThresholds!=null?config.weeklyThresholds:config.thresholds;
+}
 export function configuration(value = {}) {
   const c = { ...defaults, ...value };
   if (
@@ -47,6 +50,12 @@ export function configuration(value = {}) {
     new Set(c.thresholds).size !== c.thresholds.length
   )
     throw Error("Invalid thresholds");
+  if(c.weeklyThresholds!=null){
+    const list=c.weeklyThresholds;
+    if(!Array.isArray(list)||!list.length||list.length>10||new Set(list).size!==list.length||
+       list.some(n=>!Number.isInteger(n)||n<1||n>99))throw Error('Invalid weekly thresholds');
+    c.weeklyThresholds=[...list].sort((a,b)=>b-a);
+  }
   for (const [key, min, max] of [
     ["hysteresis", 1, 50],
     ["recoverySamples", 2, 100],
@@ -214,7 +223,8 @@ export class Guard {
         at >= old.resetsAt * 1000;
       if (!old || reset) old = { fired: [], recovery: {}, event: null };
       Object.assign(old, w, { seenAt: at, available: true });
-      for (const t of c.thresholds) {
+      const thresholds=thresholdsFor(c,w.minutes);
+      for (const t of thresholds) {
         if (w.remaining >= t + c.hysteresis) {
           old.recovery[t] = (old.recovery[t] || 0) + 1;
           if (old.recovery[t] >= c.recoverySamples)
@@ -223,7 +233,7 @@ export class Guard {
       }
       if (old.event && !old.fired.includes(old.event.threshold))
         old.event = null;
-      const crossed = c.thresholds.filter(
+      const crossed = thresholds.filter(
         (t) => w.remaining <= t && !old.fired.includes(t),
       );
       if (crossed.length) {
@@ -232,7 +242,7 @@ export class Guard {
         old.event = {
           id: ++s.serial,
           threshold,
-          allowanceState: allowanceState(w,c.thresholds),
+          allowanceState: allowanceState(w,thresholds),
           advisory: true,
           text: warning(w, threshold),
           at,
@@ -293,7 +303,7 @@ export class Guard {
       .map((w) => ({
         key: w.key,
         ...w.event,
-        allowanceState: allowanceState(w,this.config.thresholds),
+        allowanceState: allowanceState(w,thresholdsFor(this.config,w.minutes)),
         advisory: true,
         text: warning(w, w.event.threshold),
       }));

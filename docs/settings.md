@@ -1,12 +1,18 @@
 # Settings and migration
 
+Use the plugin's setup action where available or open Fuel Guard Settings (fuel-configure) in the skill picker. The guided menu runs in chat. It displays the current policy, lets you choose multiple edits and previews changes before saving. Using it involves a normal conversation. Background monitoring remains inference-free.
+
+Weekly and five-hour warning levels are remaining percentages of their own windows. The optional daily allowance is measured in weekly percentage points spent. A 15-point budget differs from a warning at 15% remaining. The credit interval does not change either allowance.
+
+## Command line
+
 Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the following variables to the current installed version and profile. For a disposable profile, set CODEX_HOME before running the commands.
 
 ```powershell
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.6\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.7\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 
@@ -17,6 +23,8 @@ Run commands that change settings from the granting Codex thread with its actual
 | Example arguments after plugin.mjs | Meaning |
 |---|---|
 | `configure DATA DATE --user-authorized thresholds=20,10,5 creditStep=25` | Shared included-window and credit settings |
+| `configure DATA DATE --user-authorized weeklyThresholds=40,25,10` | Weekly warnings only. Keep five-hour levels unchanged. |
+| `configure DATA DATE --user-authorized weeklyThresholds=inherit` | Follow the base warning list again |
 | `configure DATA DATE --user-authorized dailyLimit=12` | Enable a shared 12-point limit |
 | `configure DATA DATE --user-authorized dailyLimit=off` | Disable daily guidance without erasing usage |
 | `reconcile DATA DATE 69 9 RESET --low=60 --from-ledger` | Import an independently verified 69% baseline, 9 spent and 60% minimum for this weekly reset |
@@ -39,5 +47,5 @@ New profiles report unconfigured until you explicitly choose a daily policy. Use
 
 1. Record the effective date, reset, baseline, current-period minimum, total used, settings and authorized grants. Stop all writers before copying. Make a SQLite backup using the backup API plus daily-recovery.json in a private folder. Retain the exact older package.
 2. Keep the same plugin and source IDs. Refresh the dedicated source in place and re-add the package using the documented selector. Never run old and new hooks together. Recheck trust, one handler per event and real health. Verify balances against independent evidence before relying on the upgrade.
-3. If rolling back, pause hooks, preserve newer state separately and restore the matching earlier package and backup together. Reconcile intervening usage and reapply only valid grants. Older 0.3.3 cannot represent custom preferences or import a lower minimum after upward jitter. Keep the independent ledger authoritative and retain the stricter spending decision. On return to this alpha supply the verified current-period minimum with --low if it predates the restored snapshot. Never import a minimum from an earlier weekly period.
+3. If rolling back, pause hooks, preserve newer state separately and restore the matching earlier package and backup together. Reconcile intervening usage and reapply only valid grants. Versions before 0.7.7 cannot read the optional weeklyThresholds field. Restore the paired prior backup. Older 0.3.3 cannot represent custom preferences or import a lower minimum after upward jitter. Keep the independent ledger authoritative and retain the stricter spending decision. On return to this alpha supply the verified current-period minimum with --low if it predates the restored snapshot. Never import a minimum from an earlier weekly period.
 4. Run `node scripts/probe-upgrade.mjs` from a Git checkout with tag v0.3.3 for the disposable accounting rehearsal. It uses synthetic readings and sequential writers and never changes trust. Test actual desktop replacement separately.

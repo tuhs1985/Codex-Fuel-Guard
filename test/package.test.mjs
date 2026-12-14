@@ -24,7 +24,7 @@ test('archive manifest requires the approved developer name at interface.develop
 });
 test('check all shipped listing fields and only permit the previous manifest for rollback',()=>{
   const publisher='Chaosbrand Workshop';
-  const manifest={name:'fuel-guard-preview',version:'0.7.5',description:'Quota alerts',author:{name:publisher},
+  const manifest={name:'fuel-guard-preview',version:'0.7.7',license:'MIT',extensions:{'com.openai':{onboardingSkill:'./skills/fuel-configure/SKILL.md'}},description:'Quota alerts',author:{name:publisher},
     skills:'./skills/',interface:{developerName:publisher,displayName:'Fuel Guard',category:'Other',
       shortDescription:'Quota warnings',longDescription:'Local monitoring',capabilities:['Warnings'],
       brandColor:'#128478',composerIcon:'./assets/icon.png',logo:'./assets/logo.png'}};
@@ -36,8 +36,9 @@ test('check all shipped listing fields and only permit the previous manifest for
     assert.throws(()=>check({...manifest,interface:{...manifest.interface,[key]:'  '}}));
   for(const patch of [{shortDescription:'X'.repeat(31)},{capabilities:['']},{category:'unknown'}])
     assert.throws(()=>check({...manifest,interface:{...manifest.interface,...patch}}));
-  const old={version:'0.7.4',interface:{developerName:publisher}};
+  assert.throws(()=>check({...manifest,extensions:{'com.openai':{onboardingSkill:'../other'}}}),/onboardingSkill/);
+  const old={...manifest,version:'0.7.6',license:undefined,extensions:undefined};
   assert.throws(()=>check(old));
-  check(old,{legacy074:true});
-  assert.throws(()=>check({...old,version:'0.7.5'},{legacy074:true}));
+  check(old,{legacy076:true});
+  assert.throws(()=>check({...old,version:'0.7.7'},{legacy076:true}));
 });

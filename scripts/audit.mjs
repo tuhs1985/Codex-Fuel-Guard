@@ -7,7 +7,7 @@ const modules=['plugin','allowance','settings','recovery','diagnostics','core','
 const approved=new Set([
   '.agents/plugins/marketplace.json','README.md','PRIVACY.md','NOTICES.md',
   ...['settings','diagnostics','compatibility','distribution'].map(x=>'docs/'+x+'.md'),
-  ...['.codex-plugin/plugin.json','hooks/hooks.json','assets/logo.png','assets/icon.png',
+  ...['LICENSE','.codex-plugin/plugin.json','hooks/hooks.json','assets/logo.png','assets/icon.png',
     ...modules.map(x=>x+'.mjs'),
     ...['configure','doctor','override','status'].flatMap(x=>['SKILL.md','agents/openai.yaml'].map(f=>'skills/fuel-'+x+'/'+f))
   ].map(x=>plugin+x)
@@ -40,7 +40,7 @@ function checkListing(m){
   if(problems.length)throw Error('Invalid Fuel Guard manifest fields: '+problems.join(', '));
 }
 
-export function inspect(name,data,{legacy074=false}={}){
+export function inspect(name,data,{legacy076=false}={}){
   if(!approved.has(name))throw Error('Unexpected package member '+name);
   if(name.endsWith('.png')){
     if(data.readUInt32BE(0)!==0x89504e47)throw Error('Invalid image');
@@ -64,8 +64,11 @@ export function inspect(name,data,{legacy074=false}={}){
         throw Error(name+' requires nonblank interface.developerName');
       if(developer!=='Chaosbrand Workshop')
         throw Error(name+' has unexpected interface.developerName');
-      if(legacy074&&manifest.version==='0.7.4')return;
       checkListing(manifest);
+      if(legacy076&&manifest.version==='0.7.6')return;
+      if(manifest.license!=='MIT')throw Error('Expected MIT license');
+      if(manifest.extensions?.['com.openai']?.onboardingSkill!=='./skills/fuel-configure/SKILL.md')
+        throw Error('Missing or invalid onboardingSkill');
     }
   }
 }
@@ -80,6 +83,9 @@ export function audit(dir,options){
     inspect(name,data,options);
     hashes.set(name,createHash('sha256').update(data).digest('hex'));
   }
-  for(const file of approved)if(!hashes.has(file))throw Error('Missing package member '+file);
+  for(const file of approved){
+    if(options?.legacy076&&file===plugin+'LICENSE')continue;
+    if(!hashes.has(file))throw Error('Missing package member '+file);
+  }
   return hashes;
 }

@@ -63,6 +63,9 @@ test('verify ZIP, extract with PowerShell and follow README installation steps',
   const files=audit(source);
   const manifest=JSON.parse(fs.readFileSync(path.join(source,'plugins/fuel-guard-preview/.codex-plugin/plugin.json'),'utf8'));
   assert.equal(manifest.version,version);
+  assert.equal(manifest.license,'MIT');
+  assert.equal(manifest.extensions['com.openai'].onboardingSkill,'./skills/fuel-configure/SKILL.md');
+  assert.ok(files.has('plugins/fuel-guard-preview/skills/fuel-configure/SKILL.md'));
   assert.equal(manifest.author.name,'Chaosbrand Workshop');
   assert.equal(manifest.interface.category,'Other');
   assert.equal(manifest.interface.developerName,'Chaosbrand Workshop');
@@ -259,6 +262,10 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const target=path.join(home,'plugins','data','fuel-guard-preview-created-by-me-remote');
   ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{ZIP:picker,DEST:folder}});
   assert.equal(hash(remote),hash(entry));
+  for(const location of [folder,path.dirname(entry)]){
+    assert.equal(fs.readFileSync(path.join(location,'LICENSE'),'utf8').trim().replaceAll('\r\n','\n'),
+      fs.readFileSync(path.join(repo,'LICENSE'),'utf8').trim().replaceAll('\r\n','\n'));
+  }
   const labels=JSON.parse(fs.readFileSync(path.join(folder,'hooks','hooks.json'))).hooks;
   for(const group of Object.values(labels))assert.ok(group[0].hooks[0].statusMessage.includes(version));
   const before=['shadow.sqlite','daily-recovery.json','delivery-test.json'].map(file=>hash(path.join(data,file)));
@@ -278,7 +285,9 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   assert.deepEqual(report.hooks.otherEnabled,[plugin]);
   assert.equal(report.hooks.status,'unverified');
   const day=report.daily.date;
-  call('configure',day,'--user-authorized','creditStep=5','dailyLimit=15');
+  call('configure',day,'--user-authorized','creditStep=5','dailyLimit=15','weeklyThresholds=35,15,5');
+  assert.deepEqual(status().settings.weeklyThresholds,[35,15,5]);
+  assert.deepEqual(status().settings.thresholds,[20,10,5]);
   call('reconcile',day,'71','1',String(reset),'--from-ledger');
   call('override',day,'thread','18','--user-authorized');
   assert.equal(status().daily.left,17);
@@ -301,7 +310,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.5';
+  const prior='0.7.6';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -313,7 +322,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const install=(archive,v,first=false)=>{
     ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog);
+    audit(catalog,{legacy076:v===prior});
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);

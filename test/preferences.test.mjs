@@ -84,3 +84,38 @@ test('malformed and unapproved settings leave state unchanged',async t=>{
   assert.throws(()=>parseChanges(['dailyLimit=10','dailyLimit=80']));
   assert.deepEqual(report().settings,prior);
 });
+
+test('weekly customization, inheritance and recovery keep separate warning histories',async t=>{
+  const {send,set,report,sent,dir}=fixture(t);
+  await send(60,'110',true);
+  set(parseChanges(['weeklyThresholds=8,35','thresholds=20,5']));
+  assert.deepEqual(report().settings.weeklyThresholds,[35,8]);
+  sent.length=0;
+  await send(34,'110',true);
+  assert.match(sent[0],/Weekly/);
+  assert.doesNotMatch(sent[0],/5-hour/);
+  await send(20,'110',true);
+  assert.match(sent[1],/5-hour/);
+  assert.doesNotMatch(sent[1],/Weekly/);
+  set({thresholds:[19,5]});
+  await send(19,'110',true);
+  assert.doesNotMatch(sent.at(-1),/Weekly/);
+  fs.unlinkSync(path.join(dir,'shadow.sqlite'));
+  await send(60,'110',true);
+  assert.deepEqual(report().settings.weeklyThresholds,[35,8]);
+  set(parseChanges(['weeklyThresholds=inherit']));
+  assert.equal(report().settings.weeklyThresholds,undefined);
+  await send(18,'110',true);
+  assert.match(sent.at(-1),/Weekly/);
+  assert.match(sent.at(-1),/5-hour/);
+});
+test('invalid weekly choices never alter preferences or grant spending',async t=>{
+  const {send,set,report}=fixture(t);
+  await send(70);
+  const before=report().settings;
+  for(const value of ['0','100','12,12','1,2,3,4,5,6,7,8,9,10,11','off','x'])
+    assert.throws(()=>set(parseChanges(['weeklyThresholds='+value])));
+  assert.throws(()=>set(parseChanges(['dailyLimit=inherit'])));
+  assert.deepEqual(report().settings,before);
+  assert.equal(report().daily.left,null);
+});
