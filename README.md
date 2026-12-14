@@ -1,4 +1,4 @@
-# Fuel Guard 0.7.1 · Windows private alpha
+# Fuel Guard 0.7.2 · Windows private alpha
 
 ![Fuel Guard](assets/icon.png)
 

@@ -2,7 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {DatabaseSync} from 'node:sqlite';
+// Load SQLite lazily enough to explain unsupported runtimes before opening any data.
+let DatabaseSync;
+try{
+  if(Number(process.versions.node.split('.')[0])<24)throw Error('Unsupported Node version');
+  ({DatabaseSync}=await import('node:sqlite'));
+  if(typeof DatabaseSync!=='function')throw Error('SQLite unavailable');
+}catch{
+  const message='Fuel Guard requires Node.js 24 with built-in SQLite. Install standard Node.js 24, check NODE_OPTIONS for --no-experimental-sqlite and restart Codex.';
+  if(!process.argv[1]||import.meta.url!==pathToFileURL(process.argv[1]).href)throw Error(message);
+  console.error(message);
+  process.exit(1);
+}
 import {checkpointDay,restoreDay} from './recovery.mjs';
 import {summary,inspectHooks,storageReason} from './diagnostics.mjs';
 import {settings,configure,parseChanges} from './settings.mjs';
@@ -338,7 +349,20 @@ export function changeAllowance(dir,options,now=Date.now()){
   }finally{db.close();}
 }
 
-export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
+// Windows access checks can miss ACL denials. Only probe an existing, unused
+// directory on an explicit CLI invocation. Never remove a file we did not create.
+function checkEmptyStorage(dir,result,probe){
+  if(!probe)return {...result,storageCheck:'unverified'};
+  const file=path.join(dir,'.fuel-guard-check-'+randomBytes(16).toString('hex'));
+  const fd=fs.openSync(file,'wx',0o600);
+  try{fs.closeSync(fd);}
+  finally{
+    try{fs.unlinkSync(file);}catch{throw Object.assign(Error('Temporary file cleanup failed'),{code:'PROBE_CLEANUP'});}
+  }
+  return {...result,storageCheck:'writable'};
+}
+
+export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,{probe=false}={}){
   const result={mode:'shadow',health:'unobserved',lastFailure:null};
   if(!dir||!path.isAbsolute(dir))return {...result,health:'missing-data-path'};
   let db;
@@ -349,7 +373,8 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID){
     if(!fs.existsSync(database(dir))){
       if(fs.existsSync(path.join(dir,'daily-recovery.json')))
         return {...result,health:'unavailable',recovery:'awaiting-hook',daily:{status:'unknown',left:null}};
-      return result.lastFailure?{...result,health:'unavailable'}:result;
+      if(result.lastFailure)return {...result,health:'unavailable'};
+      return info?checkEmptyStorage(dir,result,probe):{...result,storageCheck:'unverified'};
     }
     db=new DatabaseSync(database(dir),{readOnly:true});
     const record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
@@ -425,9 +450,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     armTest(process.argv[3],process.env.CODEX_THREAD_ID);
   }else if(['doctor','status'].includes(process.argv[2])){
     const data=process.argv[3]||process.env.PLUGIN_DATA;
-    const report=doctor(data?path.resolve(data):undefined);
+    const flags=process.argv.slice(4);
+    const report=doctor(data?path.resolve(data):undefined,Date.now(),process.env.CODEX_THREAD_ID,
+      {probe:!flags.includes('--read-only')});
     const result=process.argv[2]==='status'?summary(report):report;
-    if(process.argv[4]==='--hooks')result.hooks=await inspectHooks();
+    if(flags.includes('--hooks'))result.hooks=await inspectHooks();
     console.log(JSON.stringify(result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
     throw Error('Unknown command. Use status, doctor, configure, reconcile, override or arm-test.');

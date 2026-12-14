@@ -29,6 +29,7 @@ export async function inspectHooks(){
 }
 
 export function storageReason(error){
+  if(error.code==='PROBE_CLEANUP')return 'probe-cleanup-failed';
   if(['EPERM','EACCES'].includes(error.code)||[8,14].includes(error.errcode&255))
     return 'access-or-open-denied';
   if([5,6].includes(error.errcode&255))return 'busy';
@@ -38,8 +39,8 @@ export function storageReason(error){
 
 // Avoid distributing other threads' grants, IDs and diagnostic history to a chat.
 export function summary(report){
-  const {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason}=report;
+  const {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck}=report;
   const {overrides,reconciled,...daily}=report.daily??{};
-  return {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,
+  return {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,
     ...(report.daily?{daily}:{}),...(report.last?{lastHook:report.last.at}:{})};
 }

@@ -113,8 +113,13 @@ test('missing Node and missing SQLite support cannot produce healthy observation
   const missing=hook('SessionStart',id,{fail:true,extra:{ProgramFiles:lab}});
   assert.match(missing,/Node\.js 24/);
   const incompatible=hook('SessionStart',id,{fail:true,extra:{NODE_OPTIONS:'--no-experimental-sqlite'}});
-  assert.match(incompatible,/node:sqlite/);
-  if(!/Node.js 24/.test(incompatible))console.warn('DIAGNOSTIC GAP: incompatible runtime reports raw node:sqlite error');
+  const direct=run(process.execPath,[entry,'doctor','--profile'],{fail:true,extra:{NODE_OPTIONS:'--no-experimental-sqlite'}});
+  for(const error of [incompatible,direct]){
+    assert.match(error,/Node\.js 24/);
+    assert.match(error,/SQLite/);
+    assert.match(error,/NODE_OPTIONS/);
+    assert.doesNotMatch(error,/ERR_UNKNOWN_BUILTIN_MODULE|node:internal/);
+  }
   assert.equal(cli('status').health,'unobserved');
 });
 test('no Codex on PATH and no AppData build yields an actionable alert',()=>{
@@ -139,9 +144,18 @@ test('Windows denies writes in one disposable data directory',()=>{
     assert.equal(hook('PostToolUse',id,{extra}),'');
     assert.deepEqual(fs.readdirSync(dir),[]);
     const status=JSON.parse(run(process.execPath,[entry,'status',dir]));
-    assert.notEqual(status.health,'healthy');
-    if(status.health==='unobserved')console.warn('DIAGNOSTIC GAP: empty write-denied directory appears unobserved');
+    for(const result of [status,JSON.parse(run(process.execPath,[entry,'doctor',dir]))]){
+      assert.equal(result.health,'storage-unavailable');
+      assert.equal(result.reason,'access-or-open-denied');
+    }
+    const passive=JSON.parse(run(process.execPath,[entry,'status',dir,'--read-only']));
+    assert.equal(passive.storageCheck,'unverified');
+    assert.deepEqual(fs.readdirSync(dir),[]);
   }finally{run(acl,[dir,'/remove:d','*S-1-1-0']);}
+  const ready=JSON.parse(run(process.execPath,[entry,'status',dir]));
+  assert.equal(ready.health,'unobserved');
+  assert.equal(ready.storageCheck,'writable');
+  assert.deepEqual(fs.readdirSync(dir),[]);
   fs.writeFileSync(path.join(dir,'canary'),'restored');
 });
 test('Unicode paths, process restart, warning deduplication and recipient isolation',async()=>{
@@ -236,7 +250,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.0';
+  const prior='0.7.1';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');

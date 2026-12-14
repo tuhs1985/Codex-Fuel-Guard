@@ -6,4 +6,6 @@ The plugin launches the installed Codex app-server over local standard input and
 
 Local data resides under the current Codex home in plugins/data/fuel-guard-preview-fuel-guard-lab. SQLite and recovery files include account fingerprint when available, plan, bucket, remaining percentages, reset times, credit balances, timestamps, local zone, policy and minimum balances. Thread and worker IDs are used for receipts and grant scope. A bounded warning history and recent diagnostic reason are stored locally. Recipient rows older than 30 days are pruned during refresh. Daily records roll over at eligible observations. Synthetic test files may remain. Local files are not separately encrypted by Fuel Guard.
 
+Before the first observation, CLI diagnostics can briefly create a random empty file in an existing plugin data directory to verify write access. Use --read-only to skip this check.
+
 Status omits other users' grant logs. Full doctor output can reveal local identifiers. Redact it before sharing. Keep backups private. To remove the plugin, follow the removal guide and stop all writers before deleting only its own data directory and any private backups you control. Deleting the data loses recovery evidence. Maintain an independent record of active limits and authorizations.

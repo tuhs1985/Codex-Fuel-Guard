@@ -9,6 +9,8 @@ node $entry status --profile
 node $entry status --profile --hooks
 ```
 
+When the data directory exists without a database, failure record or recovery file, status and doctor briefly create and remove an exclusive, empty .fuel-guard-check-* file to test write access. A writable result still requires a first hook. A missing directory stays unverified. Add --read-only to skip the probe. Existing database checks remain read-only. A successful directory check cannot guarantee future SQLite writes.
+
 The second command asks a short-lived local Codex app-server for hooks/list. It does not start a turn or change trust. In the user interface make sure the selected project and profile match. The more detailed `doctor --profile` output can contain local grant history and thread identifiers. Do not post raw output to a public issue.
 
 | Symptom | Next step |
@@ -19,7 +21,9 @@ The second command asks a short-lived local Codex app-server for hooks/list. It 
 | invalid-data-path | Check that the plugin data path is a writable directory. Preserve conflicting files for review. If storage cannot hold receipts, only SessionStart issues the fallback alert. |
 | hooks missing, duplicate, disabled or review-required | Inspect this profile's installations and Settings → Hooks. Enable only the intended version. |
 | hooks unverified | Check the installed Codex App location and normal local permissions. No assumption about trust is possible. |
-| storage-unavailable with access-or-open-denied | Retry the same read-only command in ordinary Windows PowerShell through the normal permission flow. SQLite may need WAL sidecars even on reads. Never start a second monitor. |
+| storage-unavailable with access-or-open-denied | Retry the same command in ordinary Windows PowerShell through the normal permission flow. SQLite may need WAL sidecars even on reads. Never start a second monitor. |
+| probe-cleanup-failed | Check directory delete permissions. A zero-byte .fuel-guard-check-* file may remain. Preserve other files. |
+| Node.js 24 or SQLite error | Install the standard Node.js 24 Windows build. Check NODE_OPTIONS for --no-experimental-sqlite and restart Codex after correcting the runtime. |
 | busy | Retry after the current operation. Preserve SQLite and both sidecars. |
 | invalid-data, conflict or unreadable | Stop writes and preserve the profile. Review the independent ledger and [recovery procedure](settings.md). |
 | unobserved | Confirm profile and trust. Use a normal task and check the next hook. Running doctor alone cannot create an observation. |
