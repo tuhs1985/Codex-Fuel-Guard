@@ -1,4 +1,4 @@
-# Fuel Guard 0.7.3 · Windows private alpha
+# Fuel Guard 0.7.4 · Windows private alpha
 
 ![Fuel Guard](assets/icon.png)
 
@@ -25,7 +25,7 @@ codex plugin add fuel-guard-preview@fuel-guard-lab
 
 4. In Settings → Hooks review SessionStart, UserPromptSubmit and PostToolUse for Fuel Guard. Each runs the packaged plugin.mjs through the standard Node.js installation. Approve only the expected commands. Start a new task and use **fuel-status**. Use **fuel-doctor** if handlers are missing or data is stale.
 
-The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. Direct archive upload through the desktop picker is unverified. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
+The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. The manifest lists Chaosbrand Workshop as the developer. Direct archive upload through the desktop picker is unverified. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
 
 ## Choose your policy
 

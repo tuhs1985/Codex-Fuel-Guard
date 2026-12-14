@@ -13,7 +13,7 @@ const approved=new Set([
   ].map(x=>plugin+x)
 ]);
 
-export function inspect(name,data){
+export function inspect(name,data,{legacy073=false}={}){
   if(!approved.has(name))throw Error('Unexpected package member '+name);
   if(name.endsWith('.png')){
     if(data.readUInt32BE(0)!==0x89504e47)throw Error('Invalid image');
@@ -29,17 +29,28 @@ export function inspect(name,data){
     /\b[0-9a-f]{64}\b/i,/\x00/
   ];
   if(forbidden.some(pattern=>pattern.test(text)))throw Error('Sensitive content in '+name);
-  if(name.endsWith('.json'))JSON.parse(text);
+  if(name.endsWith('.json')){
+    const manifest=JSON.parse(text);
+    if(name===plugin+'.codex-plugin/plugin.json'){
+      // Only the explicit rollback fixture predates the native upload check.
+      if(legacy073&&manifest?.version==='0.7.3')return;
+      const developer=manifest?.interface?.developerName;
+      if(typeof developer!=='string'||!developer.trim())
+        throw Error(name+' requires nonblank interface.developerName');
+      if(developer!=='Chaosbrand Workshop')
+        throw Error(name+' has unexpected interface.developerName');
+    }
+  }
 }
 
-export function audit(dir){
+export function audit(dir,options){
   const hashes=new Map();
   for(const file of fs.readdirSync(dir,{recursive:true}).sort()){
     const full=path.join(dir,file),info=fs.lstatSync(full);
     if(info.isDirectory())continue;
     if(!info.isFile())throw Error('Non-file package member');
     const data=fs.readFileSync(full),name=file.replaceAll('\\','/');
-    inspect(name,data);
+    inspect(name,data,options);
     hashes.set(name,createHash('sha256').update(data).digest('hex'));
   }
   for(const file of approved)if(!hashes.has(file))throw Error('Missing package member '+file);

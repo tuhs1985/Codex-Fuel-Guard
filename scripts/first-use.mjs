@@ -61,6 +61,9 @@ test('verify ZIP, extract with PowerShell and follow README installation steps',
   console.log('CLI',run(codex,['--version']));
   ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{ZIP:zip,DEST:source}});
   const files=audit(source);
+  const manifest=JSON.parse(fs.readFileSync(path.join(source,'plugins/fuel-guard-preview/.codex-plugin/plugin.json'),'utf8'));
+  assert.equal(manifest.version,version);
+  assert.equal(manifest.interface.developerName,'Chaosbrand Workshop');
   const steps=fs.readFileSync(path.join(source,'README.md'),'utf8').split(/\r?\n/).filter(l=>l.startsWith('codex plugin '));
   assert.deepEqual(steps,['codex plugin marketplace add (Resolve-Path .).Path','codex plugin add '+plugin]);
   for(const step of steps)ps(step+'; exit $LASTEXITCODE',{cwd:source});
@@ -254,7 +257,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.2';
+  const prior='0.7.3';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -266,7 +269,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const install=(archive,v,first=false)=>{
     ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog);
+    audit(catalog,{legacy073:v===prior});
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);

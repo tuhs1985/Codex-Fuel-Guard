@@ -13,3 +13,12 @@ test('package scanner rejects embedded user paths, credentials and session data'
     assert.throws(()=>inspect('README.md',Buffer.from(value)),/Sensitive/);
   assert.doesNotThrow(()=>inspect('README.md',Buffer.from('Use the current profile.')));
 });
+test('archive manifest requires the approved developer name at interface.developerName',()=>{
+  const check=value=>inspect('plugins/fuel-guard-preview/.codex-plugin/plugin.json',
+    Buffer.from(JSON.stringify(value)));
+  for(const developerName of [undefined,null,'','   ',42,{},'Another publisher']){
+    assert.throws(()=>check({interface:{developerName}}),/interface\.developerName/);
+  }
+  assert.throws(()=>check({developerName:'Chaosbrand Workshop'}),/interface\.developerName/);
+  assert.doesNotThrow(()=>check({interface:{developerName:'Chaosbrand Workshop'}}));
+});

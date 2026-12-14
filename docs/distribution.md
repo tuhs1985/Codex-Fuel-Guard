@@ -1,6 +1,6 @@
 # Windows installation evidence
 
-On Windows 11 with the Codex desktop package 26.1209.4107.0 and CLI 0.167.0-alpha.3.2 the isolated installer accepted an extracted catalog directory. Passing the ZIP to plugin add failed because a marketplace selector is required. Marketplace add rejected the file because it expects a directory. The generated PluginInstallParams schema has a plugin name and local or remote marketplace selection, with no archive parameter. We have no isolated, signed-in desktop picker in this test environment. Direct ZIP import through the UI is unverified. Do not advertise it.
+On Windows 11 with the Codex desktop package 26.1209.4107.0 and CLI 0.167.0-alpha.3.2 the isolated installer accepted an extracted catalog directory. Passing the ZIP to plugin add failed because a marketplace selector is required. Marketplace add rejected the file because it expects a directory. The generated PluginInstallParams schema has a plugin name and local or remote marketplace selection, with no archive parameter. The desktop archive picker found the nested manifest in 0.7.3 and rejected its missing interface.developerName. In 0.7.4 the package check requires Chaosbrand Workshop in that field. End-to-end desktop upload remains unverified.
 
 ## Verified fallback
 

@@ -4,7 +4,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 
 ```powershell
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
-$entry = "$base\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.7.3\plugin.mjs"
+$entry = "$base\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.7.4\plugin.mjs"
 $data = "$base\plugins\data\fuel-guard-preview-fuel-guard-lab"
 node $entry doctor $data
 ```
