@@ -25,6 +25,7 @@ for(const member of audit(root).keys()){
   fs.writeFileSync(file,fs.readFileSync(file,'utf8').replaceAll('\r\n','\n'));
 }
 const hashes=audit(root);
+function build(name,source,expected){
 const work=fs.mkdtempSync(path.join(repo,'.local','archive-'));
 const archive=path.join(work,name),check=path.join(work,'extracted');
 const script=String.raw`
@@ -46,12 +47,25 @@ try{
 [IO.Compression.ZipFile]::ExtractToDirectory($env:FG_ARCHIVE,$env:FG_CHECK)
 `;
 execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{
-  windowsHide:true,env:{...process.env,FG_SOURCE:root,FG_MEMBERS:JSON.stringify([...hashes.keys()]),
+  windowsHide:true,env:{...process.env,FG_SOURCE:source,FG_MEMBERS:JSON.stringify([...expected.keys()]),
     FG_ARCHIVE:archive,FG_CHECK:check}});
-assert.deepEqual(audit(check),hashes);
+const actual=new Map();
+for(const member of fs.readdirSync(check,{recursive:true})){
+  const file=path.join(check,member);
+  if(fs.statSync(file).isFile())actual.set(member.replaceAll('\\','/'),createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+}
+assert.deepEqual(actual,expected);
 const target=path.join(repo,'dist',name);
 fs.mkdirSync(path.dirname(target),{recursive:true});
 const sum=createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
 fs.copyFileSync(archive,target);
 fs.writeFileSync(target+'.sha256',sum+'  '+name+'\n');
-console.log({target,files:hashes.size,sha256:sum});
+console.log({target,files:expected.size,sha256:sum});
+}
+
+build(name,root,hashes);
+// The desktop picker receives one plugin, without the marketplace wrapper.
+const prefix='plugins/fuel-guard-preview/';
+const members=new Map([...hashes].filter(([f])=>f.startsWith(prefix)).map(([f,h])=>[f.slice(prefix.length),h]));
+assert.ok(members.has('.codex-plugin/plugin.json')&&members.has('hooks/hooks.json'));
+build('fuel-guard-'+version+'-picker.zip',path.join(root,prefix),members);

@@ -1,4 +1,4 @@
-# Fuel Guard 0.7.4 · Windows private alpha
+# Fuel Guard 0.7.5 · Windows private alpha
 
 ![Fuel Guard](assets/icon.png)
 
@@ -12,7 +12,11 @@ Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in
 - Minimum supported Codex CLI for this alpha is **0.167.0-alpha.3.2**. Run `codex --version` or use the full path to the executable. This is the CLI version, separate from the desktop app version.
 - **Check the reader before relying on warnings.** The reader prefers the desktop CLI on PATH, then the per-user App installation, then other absolute PATH entries. After setup, use **fuel-doctor** to confirm a fresh quota reading.
 
-## Install from the ZIP
+## Choose the archive
+
+The Windows ZIP is the tested local marketplace route below. The picker ZIP is a single plugin for manual desktop import testing. Use one route only. Verify all three hooks are available and trusted before relying on automatic alerts.
+
+## Install from the Windows ZIP
 
 1. Check the Windows requirements above. Review [privacy](PRIVACY.md) before installation.
 2. Compare `Get-FileHash .\fuel-guard-0.7.0-windows.zip -Algorithm SHA256` with your trusted copy of the supplied checksum. Extract the whole archive into a permanent local folder. Open PowerShell there.

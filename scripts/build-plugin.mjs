@@ -18,9 +18,10 @@ json(path.join(root,'.agents/plugins/marketplace.json'),{
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'}}]
 });
 json(path.join(plugin,'.codex-plugin/plugin.json'),{
-  name:'fuel-guard-preview',version,skills:'./skills/',
+  name:'fuel-guard-preview',version,author:{name:'Chaosbrand Workshop'},skills:'./skills/',
   interface:{
-    developerName:'Chaosbrand Workshop',
+    developerName:'Chaosbrand Workshop',category:'Other',
+    capabilities:['Quota warnings','Daily allowance tracking','Credit balance alerts'],
     displayName:advisories?'Fuel Guard':'Fuel Guard (shadow)',
     shortDescription:'Local Codex quota warnings',
     longDescription:'See shared quota and credit warnings at existing task boundaries. Optional daily pacing follows your local calendar. Windows desktop with Node.js 24. Advisory only.',

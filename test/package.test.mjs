@@ -20,5 +20,24 @@ test('archive manifest requires the approved developer name at interface.develop
     assert.throws(()=>check({interface:{developerName}}),/interface\.developerName/);
   }
   assert.throws(()=>check({developerName:'Chaosbrand Workshop'}),/interface\.developerName/);
-  assert.doesNotThrow(()=>check({interface:{developerName:'Chaosbrand Workshop'}}));
+  assert.throws(()=>check({interface:{developerName:'Chaosbrand Workshop'}}),/author\.name.*interface\.category/);
+});
+test('check all shipped listing fields and only permit the previous manifest for rollback',()=>{
+  const publisher='Chaosbrand Workshop';
+  const manifest={name:'fuel-guard-preview',version:'0.7.5',description:'Quota alerts',author:{name:publisher},
+    skills:'./skills/',interface:{developerName:publisher,displayName:'Fuel Guard',category:'Other',
+      shortDescription:'Quota warnings',longDescription:'Local monitoring',capabilities:['Warnings'],
+      brandColor:'#128478',composerIcon:'./assets/icon.png',logo:'./assets/logo.png'}};
+  const check=(value,options)=>inspect('plugins/fuel-guard-preview/.codex-plugin/plugin.json',
+    Buffer.from(JSON.stringify(value)),options);
+  check(manifest);
+  for(const key of Object.keys(manifest))assert.throws(()=>check({...manifest,[key]:undefined}));
+  for(const key of Object.keys(manifest.interface))
+    assert.throws(()=>check({...manifest,interface:{...manifest.interface,[key]:'  '}}));
+  for(const patch of [{shortDescription:'X'.repeat(31)},{capabilities:['']},{category:'unknown'}])
+    assert.throws(()=>check({...manifest,interface:{...manifest.interface,...patch}}));
+  const old={version:'0.7.4',interface:{developerName:publisher}};
+  assert.throws(()=>check(old));
+  check(old,{legacy074:true});
+  assert.throws(()=>check({...old,version:'0.7.5'},{legacy074:true}));
 });

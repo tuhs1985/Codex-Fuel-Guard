@@ -2,6 +2,12 @@
 
 On Windows 11 with the Codex desktop package 26.1209.4107.0 and CLI 0.167.0-alpha.3.2 the isolated installer accepted an extracted catalog directory. Passing the ZIP to plugin add failed because a marketplace selector is required. Marketplace add rejected the file because it expects a directory. The generated PluginInstallParams schema has a plugin name and local or remote marketplace selection, with no archive parameter. The desktop archive picker found the nested manifest in 0.7.3 and rejected its missing interface.developerName. In 0.7.4 the package check requires Chaosbrand Workshop in that field. End-to-end desktop upload remains unverified.
 
+## Desktop archive test
+
+In 0.7.4 the picker rejected an omitted category. Version 0.7.5 explicitly sets Other, provides author.name and interface.developerName, and ships a separate picker ZIP rooted at .codex-plugin/plugin.json. The picker archive retains the hooks and four skills. Do not register both archives. Use the Windows ZIP for the local marketplace.
+
+The [published package checks](https://developers.openai.com/plugins/deploy/submission-errors) inform local validation. Desktop picker acceptance and automatic delivery remain unverified. [OpenAI's submission guidance](https://developers.openai.com/plugins/deploy/submission) currently excludes lifecycle hooks from public directory submissions. Removing hooks would disable automatic warnings.
+
 ## Verified fallback
 
 Install standard Node.js 24 for Windows under Program Files and sign in to Codex desktop. Check the ZIP checksum against the supplied SHA-256 file. Extract the complete ZIP into a stable local folder and keep its hidden .agents directory. From that folder in ordinary PowerShell with Codex CLI on PATH run

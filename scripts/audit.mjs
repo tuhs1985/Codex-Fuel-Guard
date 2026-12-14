@@ -13,7 +13,34 @@ const approved=new Set([
   ].map(x=>plugin+x)
 ]);
 
-export function inspect(name,data,{legacy073=false}={}){
+// Fuel Guard's subset of https://developers.openai.com/plugins/deploy/submission-errors
+// Pin identity, supported local paths and stable versions for these release archives.
+function checkListing(m){
+  const ui=m.interface;
+  const problems=[];
+  function field(key,value,max,pattern){
+    if(typeof value!=='string'||!value.trim()||value.length>max||
+       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)||(pattern&&!pattern.test(value)))problems.push(key);
+  }
+  field('name',m.name,64,/^fuel-guard-preview$/);
+  field('version',m.version,64,/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/);
+  field('description',m.description,1024);
+  if(m.author?.name!==ui.developerName)problems.push('author.name');
+  if(m.skills!=='./skills/')problems.push('skills');
+  field('interface.displayName',ui.displayName,30);
+  field('interface.shortDescription',ui.shortDescription,30);
+  field('interface.longDescription',ui.longDescription,4000);
+  if(ui.category!=='Other')problems.push('interface.category');
+  if(!Array.isArray(ui.capabilities)||!ui.capabilities.length||ui.capabilities.length>20)
+    problems.push('interface.capabilities');
+  else for(const item of ui.capabilities)field('interface.capabilities',item,120);
+  field('interface.brandColor',ui.brandColor,7,/^#[0-9a-f]{6}$/i);
+  if(ui.composerIcon!=='./assets/icon.png')problems.push('interface.composerIcon');
+  if(ui.logo!=='./assets/logo.png')problems.push('interface.logo');
+  if(problems.length)throw Error('Invalid Fuel Guard manifest fields: '+problems.join(', '));
+}
+
+export function inspect(name,data,{legacy074=false}={}){
   if(!approved.has(name))throw Error('Unexpected package member '+name);
   if(name.endsWith('.png')){
     if(data.readUInt32BE(0)!==0x89504e47)throw Error('Invalid image');
@@ -32,13 +59,13 @@ export function inspect(name,data,{legacy073=false}={}){
   if(name.endsWith('.json')){
     const manifest=JSON.parse(text);
     if(name===plugin+'.codex-plugin/plugin.json'){
-      // Only the explicit rollback fixture predates the native upload check.
-      if(legacy073&&manifest?.version==='0.7.3')return;
       const developer=manifest?.interface?.developerName;
       if(typeof developer!=='string'||!developer.trim())
         throw Error(name+' requires nonblank interface.developerName');
       if(developer!=='Chaosbrand Workshop')
         throw Error(name+' has unexpected interface.developerName');
+      if(legacy074&&manifest.version==='0.7.4')return;
+      checkListing(manifest);
     }
   }
 }
