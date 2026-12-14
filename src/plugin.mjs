@@ -34,7 +34,35 @@ export function armTest(dir,id,at=Date.now()){
   const file=path.join(dir,'delivery-test.json');
   const temp=file+'.'+process.pid;
   fs.writeFileSync(temp,JSON.stringify({target:fingerprint(id),at,nonce:randomBytes(16).toString('hex')}),{flag:'wx'});
-  fs.renameSync(temp,file);
+  // Serialize replacement with receipt cleanup when the profile is initialized.
+  let db;
+  try{
+    if(fs.existsSync(database(dir))){
+      db=new DatabaseSync(database(dir));
+      db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
+    }
+    fs.renameSync(temp,file);
+  }finally{
+    db?.close();
+    if(fs.existsSync(temp))fs.unlinkSync(temp);
+  }
+}
+
+function pruneReceipts(dir,now,end){
+  // Only completed synthetic tests have these names and digest fields.
+  for(const name of fs.readdirSync(dir)){
+    if(remaining(end)<=0)break;
+    if(name!=='delivery-test.json'&&!/^delivery-[a-f0-9]{32}\.claim$/.test(name))continue;
+    try{
+      const file=path.join(dir,name),stat=fs.lstatSync(file);
+      if(!stat.isFile()||stat.size>512)continue;
+      const r=JSON.parse(fs.readFileSync(file,'utf8'));
+      if(Object.keys(r).length===3&&Number.isSafeInteger(r.issuedAt)&&r.issuedAt>0&&
+         now-r.issuedAt>=86400000&&typeof r.target==='string'&&typeof r.digest==='string'&&
+         /^[a-f0-9]{16}$/.test(r.target)&&/^[a-f0-9]{64}$/.test(r.digest))
+        fs.unlinkSync(file);
+    }catch{/* Preserve malformed or inaccessible files. */}
+  }
 }
 
 export function takeTest(event,dir,now=Date.now()){
@@ -42,7 +70,11 @@ export function takeTest(event,dir,now=Date.now()){
      (event.thread_id!=null&&event.thread_id!==event.session_id))return;
   const file=path.join(dir,'delivery-test.json');
   if(!fs.existsSync(file))return;
-  const {target,at,nonce}=JSON.parse(fs.readFileSync(file,'utf8'));
+  let request;
+  try{request=JSON.parse(fs.readFileSync(file,'utf8'));}
+  catch{return;} // A concurrent sweep or invalid test must not suppress monitoring.
+  if(!request)return;
+  const {target,at,nonce}=request;
   const {id}=hookIdentity(event);
   if(target!==fingerprint(id)||!Number.isSafeInteger(at)||now<at||now-at>=300000||
      typeof nonce!=='string'||!/^[a-f0-9]{32}$/.test(nonce))return;
@@ -241,6 +273,10 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
       db.prepare('DELETE FROM recipients WHERE seen < ?').run(t-30*86400000);
       guard.prune(t);
+      if(record.receiptSweep!==localDay(t)&&remaining(end)>100){
+        record.receiptSweep=localDay(t);
+        try{pruneReceipts(dir,t,performance.now()+25);}catch{/* Best effort only. */}
+      }
     }
     const state=guard.state;
     const recipient=fingerprint(id);
@@ -397,7 +433,15 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,{probe=
       weekly:coverageOf(state.windows['codex:10080']),credits:coverageOf(state.credits.codex)};
     // No verified hook field for Astra Persistent Mode in the qualified build.
     // Goal status, thread lifetime and reasoning effort are not substitutes.
-    const trace=id&&db.prepare("SELECT 1 FROM sqlite_schema WHERE name='recipients'").get()&&
+    const recipients=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='recipients'").get();
+    const file=database(dir);
+    result.storage={
+      databaseBytes:fs.statSync(file).size,
+      walBytes:fs.statSync(file+'-wal',{throwIfNoEntry:false})?.size??0,
+      retainedSessions:recipients?db.prepare('SELECT count(*) AS n FROM recipients').get().n:
+        Object.keys(state.sessions??{}).length
+    };
+    const trace=id&&recipients&&
       db.prepare('SELECT body FROM recipients WHERE id=?').get(id);
     const seen=trace?JSON.parse(trace.body).trace:null;
     result.observation={...seen,runtimeMode:'unknown',

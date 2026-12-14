@@ -39,8 +39,8 @@ export function storageReason(error){
 
 // Avoid distributing other threads' grants, IDs and diagnostic history to a chat.
 export function summary(report){
-  const {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck}=report;
+  const {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage}=report;
   const {overrides,reconciled,...daily}=report.daily??{};
-  return {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,
+  return {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,
     ...(report.daily?{daily}:{}),...(report.last?{lastHook:report.last.at}:{})};
 }

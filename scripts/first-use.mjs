@@ -182,6 +182,10 @@ test('Unicode paths, process restart, warning deduplication and recipient isolat
   cli('configure',date,'--user-authorized','dailyLimit=10');
   cli('reconcile',date,'24','4',String(reset),'--from-ledger');
   assert.equal(cli('status').daily.left,6);
+  const storage=cli('status').storage;
+  assert.equal(storage.retainedSessions,3);
+  assert.ok(storage.databaseBytes>0&&storage.walBytes>=0);
+  assert.equal(cli('doctor').storage.retainedSessions,3);
   assert.equal(cli('status').health,'healthy');
 });
 for(const [TZ,midnight] of [
@@ -250,7 +254,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.1';
+  const prior='0.7.2';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');

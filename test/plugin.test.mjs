@@ -35,6 +35,42 @@ function temporary(t){
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
+test('daily cleanup expires only old synthetic receipts and preserves fresh requests',async t=>{
+  const dir=temporary(t),base=new Date(2026,0,8,12).getTime(),day=86400000;
+  const send=at=>observe(event,{dir,now:()=>at,read:async()=>sample(9)});
+  const file=name=>path.join(dir,name);
+  const claims=()=>fs.readdirSync(dir).filter(n=>n.endsWith('.claim'));
+  armTest(dir,event.session_id,base);
+  assert.ok(takeTest(event,dir,base+1));
+  const [old]=claims();
+  const invalid='delivery-'+'a'.repeat(32)+'.claim';
+  fs.writeFileSync(file(invalid),'{}');
+  fs.writeFileSync(file('unrelated.claim'),'keep');
+  await send(base+day-1);
+  assert.ok(fs.existsSync(file(old)));
+  await send(base+day+20000);
+  assert.ok(fs.existsSync(file(old)),'do not sweep twice on the same local day');
+  armTest(dir,event.session_id,base+2*day+1);
+  await send(base+2*day+20000);
+  assert.ok(!fs.existsSync(file(old)));
+  assert.ok(takeTest(event,dir,base+2*day+20001));
+  await send(base+4*day);
+  assert.deepEqual(claims().sort(),[invalid,'unrelated.claim']);
+  assert.equal(fs.existsSync(file('delivery-test.json')),false);
+});
+test('diagnostics count recipients and report file sizes without exposing identities',async t=>{
+  const dir=temporary(t),base=Date.now();
+  const send=(id,at)=>observe({...event,session_id:id},{dir,now:()=>at,read:async()=>sample(10)});
+  await send('first-recipient',base);
+  await send('second-recipient',base+100);
+  const storage=doctor(dir,base+100).storage;
+  assert.equal(storage.retainedSessions,2);
+  assert.equal(storage.databaseBytes,fs.statSync(path.join(dir,'shadow.sqlite')).size);
+  assert.ok(storage.walBytes>=0);
+  assert.doesNotMatch(JSON.stringify(storage),/recipient/);
+  await send('second-recipient',base+31*86400000);
+  assert.equal(doctor(dir,base+31*86400000).storage.retainedSessions,1);
+});
 test('shadow records both thresholds separately for worker and parent without output',async t=>{
   const dir=temporary(t);
   let time=Date.now(),calls=0;
