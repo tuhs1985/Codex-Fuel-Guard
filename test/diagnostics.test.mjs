@@ -13,10 +13,10 @@ const handlers=['sessionStart','userPromptSubmit','postToolUse'].map(eventName=>
 
 test('distinguish disabled, missing, untrusted, duplicate and unrelated handlers',()=>{
   const [first,...rest]=handlers;
-  assert.equal(classifyHooks(handlers).status,'ready');
+  assert.equal(classifyHooks(handlers,{id:first.pluginId}).status,'ready');
   for(const [h,status] of [[[{...first,enabled:false}],'disabled'],[[],'missing'],
     [[{...first,trustStatus:'modified'}],'review-required'],[[first,first],'duplicate']]){
-    const result=classifyHooks([...h,...rest,{...first,pluginId:'other'}]);
+    const result=classifyHooks([...h,...rest,{...first,pluginId:'other'}],{id:first.pluginId});
     assert.equal(result.status,'attention');
     assert.equal(result.handlers[0].status,status);
   }

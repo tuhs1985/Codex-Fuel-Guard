@@ -13,6 +13,8 @@ For an initialized profile, storage.databaseBytes and storage.walBytes report ma
 
 At most once per local day on an uncached refresh, Fuel Guard attempts to remove completed synthetic receipts at least 24 hours old. The sweep is time-limited. Unreadable or malformed files are left alone. An unused request expires after five minutes and the next request replaces it.
 
+With --profile, check installation.id and installation.version first. With --hooks, installation.otherCached lists sibling versions or sources, including disabled rollback copies. A null list means scanning failed. hooks.otherEnabled lists other Fuel Guard sources with enabled registrations in this CLI view. They may still require trust. A remote desktop source can be absent from hooks/list even while running. Missing from that view means unverified. Check Settings → Hooks and this chat's observation timestamps. An entry mismatch means a command points elsewhere. Do not assume another source's trust applies here.
+
 When the data directory exists without a database, failure record or recovery file, status and doctor briefly create and remove an exclusive, empty .fuel-guard-check-* file to test write access. A writable result still requires a first hook. A missing directory stays unverified. Add --read-only to skip the probe. Existing database checks remain read-only. A successful directory check cannot guarantee future SQLite writes.
 
 The second command asks a short-lived local Codex app-server for hooks/list. It does not start a turn or change trust. In the user interface make sure the selected project and profile match. The more detailed `doctor --profile` output can contain local grant history and thread identifiers. Do not post raw output to a public issue.

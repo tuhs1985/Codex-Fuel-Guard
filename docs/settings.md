@@ -4,10 +4,13 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 
 ```powershell
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
-$entry = "$base\plugins\cache\fuel-guard-lab\fuel-guard-preview\0.7.5\plugin.mjs"
-$data = "$base\plugins\data\fuel-guard-preview-fuel-guard-lab"
-node $entry doctor $data
+# Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
+$source = "created-by-me-remote"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.6\plugin.mjs"
+node $entry doctor --profile --hooks --read-only
 ```
+
+Use `--profile` for DATA in the examples below. It resolves the installed cache entry and verifies its version in the current Codex home. A conflicting PLUGIN_DATA or unknown cache layout stops the command. Never guess a fallback.
 
 Run commands that change settings from the granting Codex thread with its actual CODEX_THREAD_ID. Never invent an identity. Wait for a fresh weekly reading at a prompt or tool event. Use the local date in doctor. All changes require explicit user direction. These flags record operator intent and cannot authenticate consent. Do not run all examples as a batch.
 
@@ -24,6 +27,13 @@ Run commands that change settings from the granting Codex thread with its actual
 Substitute the absolute data path, effective date and weekly reset in Unix seconds. Read resetsAt from the fresh codex window with minutes equal to 10080. Do not use example values as evidence. Use one to ten distinct whole percentage thresholds from 1 through 99. Credit steps are whole numbers from 1 through 1,000,000 measured from zero. A change rebases on the last known balance. After primary loss the first fresh credit sample establishes a new reference.
 
 New profiles report unconfigured until you explicitly choose a daily policy. Use dailyLimit=off to acknowledge no daily limit. Each chat gets one reminder while unconfigured. Settings require a successful work hook and a weekly sample with a valid reset no more than 90 seconds old. An empty profile can also indicate complete data loss. Verify prior restrictions independently. Enabling daily guidance on the first day needs ledger reconciliation or a verified next local day. If no earlier work occurred, explicitly confirm the starting balance and zero spent. Never assume zero. Existing 0.3.3 accounting retains 15 points, grants, revocations and spending. A daily limit is 1–100 points. Revoke active extensions before changing it. An override increases the day's total up to 100 and expires on local rollover. The largest applicable total wins. Overrides do not transfer to child identities. No credit balance supersedes the user's limits.
+
+## Switching installation sources
+
+1. From the existing installation record the current settings, date, reset, baseline, minimum and grants privately. Back up the old state as described below. In 0.7.5 and earlier the profile shortcut assumes fuel-guard-lab. Use the verified explicit data directory for that source.
+2. Different marketplaces have separate data directories. Disable the old copy and its three handlers. Retain its files for rollback. Restart Codex once other tasks are safe to pause. An open process may still run cached handlers.
+3. Install only the chosen archive. Review each new command in Settings → Hooks. Verify the source and version in status, the effective data path and recent events for this chat. Cache presence alone cannot prove duplicate execution. Compare counters across two ordinary tool events before accepting the switch.
+4. If the data directory changed, preserve the existing policy and usage from independent evidence. Apply only explicitly approved settings, reconcile earlier spending and verify grants before relying on the budget. Never merge live databases. Update any pinned global instructions to point to the active entry. On rollback disable the new handlers first and account for intervening spending.
 
 ## Upgrade and rollback
 

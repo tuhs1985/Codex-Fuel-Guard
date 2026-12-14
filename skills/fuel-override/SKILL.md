@@ -5,6 +5,8 @@ description: Apply or revoke a temporary thread or shared daily extension only w
 
 # Fuel Override
 
+Check the active installation with status --profile before granting or revoking. Do not substitute a sibling directory if identity is uncertain.
+
 On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
 
 Read `& $node $entry status --profile`. Require fresh active or limit-reached daily accounting and the granting thread's real CODEX_THREAD_ID. Never guess an ID. Keep independent budget instructions in force. Require an explicit amount or floor, scope and user authorization. Ask if ambiguous. Do not extend another worker's scope.

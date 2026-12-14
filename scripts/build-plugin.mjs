@@ -33,7 +33,7 @@ const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
   hooks[event]=[{hooks:[{type:'command',timeout:3,
     command:'$node=Join-Path $env:ProgramFiles "nodejs\\node.exe"; if (!(Test-Path -LiteralPath $node -PathType Leaf) -or (Get-Item -LiteralPath $node).VersionInfo.FileMajorPart -lt 24) { Write-Error "Fuel Guard requires the standard Windows Node.js 24 installation"; exit 1 }; & $node --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"'+(advisories?' --advisories':''),
-    statusMessage:advisories?'Fuel Guard preview (advisories)':'Fuel Guard preview (shadow)'}]}];
+    statusMessage:'Fuel Guard '+version+(advisories?' (advisories)':' (shadow)')}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
 for(const file of ['plugin','recovery','diagnostics','settings','allowance','core','credits','protocol','discovery']){

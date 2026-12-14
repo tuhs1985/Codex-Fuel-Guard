@@ -251,6 +251,48 @@ test('fresh processes recover a missing database and quarantine complete policy 
     assert.deepEqual(sample(who).notices,[]);
   }
 });
+test('picker ZIP and local marketplace coexist without borrowing settings, trust or receipts',async()=>{
+  const picker=zip.replace('-windows.zip','-picker.zip');
+  assert.equal(hash(picker),fs.readFileSync(picker+'.sha256','utf8').split(/\s/)[0]);
+  const folder=path.join(home,'plugins','cache','created-by-me-remote','fuel-guard-preview',version);
+  const remote=path.join(folder,'plugin.mjs');
+  const target=path.join(home,'plugins','data','fuel-guard-preview-created-by-me-remote');
+  ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{ZIP:picker,DEST:folder}});
+  assert.equal(hash(remote),hash(entry));
+  const labels=JSON.parse(fs.readFileSync(path.join(folder,'hooks','hooks.json'))).hooks;
+  for(const group of Object.values(labels))assert.ok(group[0].hooks[0].statusMessage.includes(version));
+  const before=['shadow.sqlite','daily-recovery.json','delivery-test.json'].map(file=>hash(path.join(data,file)));
+  // A normal tool CLI has no hook-supplied PLUGIN_DATA.
+  const call=(cmd,...args)=>run(process.execPath,[remote,cmd,'--profile',...args],{extra:{PLUGIN_DATA:undefined}});
+  const status=(...args)=>JSON.parse(call('status',...args));
+  assert.equal(status().health,'unobserved');
+  assert.ok(!fs.existsSync(target));
+  const api=await import(pathToFileURL(remote));
+  const reset=Math.floor(Date.now()/1000)+86400;
+  await api.observe({session_id:id,hook_event_name:'UserPromptSubmit'},{dir:target,
+    read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{windowDurationMins:10080,usedPercent:30,resetsAt:reset}}})});
+  const report=status('--hooks');
+  assert.equal(report.installation.id,'fuel-guard-preview@created-by-me-remote');
+  assert.equal(report.installation.version,version);
+  assert.ok(report.installation.otherCached.some(x=>x.id===plugin));
+  assert.deepEqual(report.hooks.otherEnabled,[plugin]);
+  assert.equal(report.hooks.status,'unverified');
+  const day=report.daily.date;
+  call('configure',day,'--user-authorized','creditStep=5','dailyLimit=15');
+  call('reconcile',day,'71','1',String(reset),'--from-ledger');
+  call('override',day,'thread','18','--user-authorized');
+  assert.equal(status().daily.left,17);
+  call('override',day,'thread','revoke','--user-authorized');
+  assert.equal(JSON.parse(call('doctor','--read-only')).settings.creditStep,5);
+  assert.equal(status().daily.left,14);
+  call('arm-test');
+  assert.ok(fs.existsSync(path.join(target,'delivery-test.json')));
+  for(const cmd of ['configure','override','reconcile','arm-test']){
+    const stderr=run(process.execPath,[remote,cmd,'--profile',day,'--user-authorized','creditStep=9'],{fail:true});
+    assert.match(stderr,/No profile selected/);
+  }
+  assert.deepEqual(['shadow.sqlite','daily-recovery.json','delivery-test.json'].map(file=>hash(path.join(data,file))),before);
+});
 test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   const git=process.env.PATH.split(';').find(d=>path.isAbsolute(d)&&fs.existsSync(path.join(d,'git.exe')));
   assert.ok(git,'Git for Windows required');
@@ -259,7 +301,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.4';
+  const prior='0.7.5';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -271,7 +313,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const install=(archive,v,first=false)=>{
     ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog,{legacy074:v===prior});
+    audit(catalog);
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);

@@ -15,7 +15,7 @@ try{
   process.exit(1);
 }
 import {checkpointDay,restoreDay} from './recovery.mjs';
-import {summary,inspectHooks,storageReason} from './diagnostics.mjs';
+import {summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
 import {settings,configure,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
@@ -459,10 +459,16 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,{probe=
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv[3]==='--profile'){
-    const home=process.env.CODEX_HOME||path.join(process.env.USERPROFILE,'.codex');
-    if(!path.isAbsolute(home))throw Error('Absolute Codex home required');
-    process.argv[3]=path.join(home,'plugins','data','fuel-guard-preview-fuel-guard-lab');
+  let active;
+  if(process.argv[3]==='--profile'||process.argv.includes('--hooks')){
+    try{active=installation(process.argv[1]);}
+    catch{
+      if(process.argv[3]==='--profile'){
+        console.error('Cannot verify this Fuel Guard installation. Check CODEX_HOME, the installed entry and PLUGIN_DATA. No profile selected.');
+        process.exit(1);
+      }
+    }
+    if(process.argv[3]==='--profile')process.argv[3]=active.data;
   }
   if(process.argv[2]==='configure'){
     const [dir,date,flag,...args]=process.argv.slice(3);
@@ -498,7 +504,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const report=doctor(data?path.resolve(data):undefined,Date.now(),process.env.CODEX_THREAD_ID,
       {probe:!flags.includes('--read-only')});
     const result=process.argv[2]==='status'?summary(report):report;
-    if(flags.includes('--hooks'))result.hooks=await inspectHooks();
+    const matched=active&&data&&path.isAbsolute(data)&&!path.relative(data,active.data);
+    if(matched)result.installation={id:active.id,version:active.version};
+    if(flags.includes('--hooks')){
+      result.hooks=await inspectHooks(matched?active:null);
+      if(matched){
+        try{result.installation.otherCached=otherCopies(active);}
+        catch{result.installation.otherCached=null;}
+      }
+    }
     console.log(JSON.stringify(result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
     throw Error('Unknown command. Use status, doctor, configure, reconcile, override or arm-test.');
