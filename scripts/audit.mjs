@@ -85,7 +85,6 @@ export function audit(dir,options){
   }
   for(const file of approved){
     if(options?.legacy076&&file===plugin+'LICENSE')continue;
-    if(options?.legacy077&&[plugin+'snapshot.mjs',plugin+'confirmation.mjs'].includes(file))continue;
     if(!hashes.has(file))throw Error('Missing package member '+file);
   }
   return hashes;

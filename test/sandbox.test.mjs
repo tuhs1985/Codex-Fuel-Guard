@@ -89,3 +89,15 @@ test('snapshot preserves the account, rejects conflicts and refuses active rollb
   fs.writeFileSync(path.join(dir,'shadow.sqlite-journal'),'fixture');
   assert.throws(snap,/journal/);
 });
+
+test('advisory timestamps persist per handler, recipient and version only',async t=>{
+  const {send,report,active,dir}=fixture(t);
+  for(const hook_event_name of ['SessionStart','UserPromptSubmit','PostToolUse'])
+    await send('hello',{hook_event_name});
+  assert.deepEqual(report().observation.hookRuns,{id:active.id,version:active.version,
+    sessionStart:base,userPromptSubmit:base,postToolUse:base});
+  assert.equal(doctor(dir,base,'other-chat').observation.hookRuns,undefined);
+  await send('hello',{},base+1,{...active,version:'0.7.9'});
+  assert.deepEqual(report(undefined,base+1).observation.hookRuns,
+    {id:active.id,version:'0.7.9',userPromptSubmit:base+1});
+});

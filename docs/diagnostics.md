@@ -28,7 +28,7 @@ The second command asks a short-lived local Codex app-server for hooks/list. It 
 | uninitialized | Wait for a prompt or tool hook with a weekly reset time. Session start alone does not open a spending day. |
 | invalid-data-path | Check that the plugin data path is a writable directory. Preserve conflicting files for review. If storage cannot hold receipts, only SessionStart issues the fallback alert. |
 | hooks missing, duplicate, disabled or review-required | Inspect this profile's installations and Settings → Hooks. Enable only the intended version. |
-| hooks unverified | Check the installed Codex App location and normal local permissions. No assumption about trust is possible. |
+| hooks unverified | Check the evidence below and desktop Settings → Hooks. A remote source omitted by a local CLI is not evidence of removal. |
 | storage-unavailable with access-or-open-denied | Offer an ordinary Windows read-only check once. SQLite may need WAL sidecars even on reads. Never start a second monitor. |
 | probe-cleanup-failed | Check directory delete permissions. A zero-byte .fuel-guard-check-* file may remain. Preserve other files. |
 | Node.js 24 or SQLite error | Install the standard Node.js 24 Windows build. Check NODE_OPTIONS for --no-experimental-sqlite and restart Codex after correcting the runtime. |
@@ -38,5 +38,13 @@ The second command asks a short-lived local Codex app-server for hooks/list. It 
 | fresh observation, unavailable reader | Check sign-in and quota access. A later successful hook can report recovery. |
 | stale observation, healthy account | This thread may be idle or have no eligible events, while another refreshed the account. Confirm using the affected thread. |
 | recovery pending | A verified work event is needed to establish the daily recovery file. |
+
+## When live enumeration fails
+
+The app-server-start reason covers startup or initialization failure. hooks-read means the query or response failed. source-not-listed means the CLI returned no matching plugin ID. Only a live listing with matching source, handler and entry can establish trusted status. Partial listings, disabled handlers, duplicate handlers and modified commands take precedence over fallback evidence.
+
+With --hooks, the fallback recognizes the canonical Codex-generated hooks.state tables in the selected config.toml only. It checks the exact source, event and handler indices. savedTrust=recorded means both saved hashes were present, possibly from an older version. It says nothing about current enablement or whether the hashes still match. not-found means no matching pair was recognized. Unsupported syntax, multiline strings, ambiguous records, unreadable or oversized files can leave the result unknown. No trust changes are made.
+
+Starting in 0.7.9 each successful advisory handler transaction records its time for this recipient, installation and version. activity=fresh covers the last 90 seconds. A stale SessionStart is normal between restarts. No activity can be inferred from older data. Manual invocations can also produce timestamps. Use the desktop hook settings for final verification if the CLI lacks the source.
 
 The maximum observed gap includes idle time. The runtime mode stays unknown on this build. A written output is not proof of receipt. Sandbox tests cover access error classification, real SQLite contention and corrupt data. Disposable profile tests exercise the installed commands without model calls. No automated test grants trust or infers conversational authorization.

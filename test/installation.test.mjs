@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
-import {installation,classifyHooks,otherCopies} from '../src/diagnostics.mjs';
+import {installation,classifyHooks,otherCopies,hookEvidence} from '../src/diagnostics.mjs';
 
 const name='fuel-guard-preview',version='0.7.6';
 function profile(t){
@@ -55,4 +55,43 @@ test('peer cache is reported separately from proof of enabled hooks',t=>{
   fs.mkdirSync(path.join(home,'plugins','cache','unrelated'));
   const result=otherCopies(installation(a.entry,{CODEX_HOME:home}));
   assert.deepEqual(result,[{id:b.id,version}]);
+});
+
+const saved=(id,event='post_tool_use')=>`[hooks.state."${id}:hooks/hooks.json:${event}:0:0"]
+trusted_hash = "sha256:${'a'.repeat(64)}"
+trusted_content_hash = "sha256:${'b'.repeat(64)}"
+`;
+test('saved decisions require both hashes for this exact source and never establish trust',t=>{
+  const {install,home}=profile(t);
+  const a=installation(install('created-by-me-remote').entry,{CODEX_HOME:home});
+  const config=path.join(home,'config.toml');
+  const read=()=>hookEvidence(classifyHooks([],a),a);
+  assert.equal(read().handlers[0].savedTrust,'unknown');
+  fs.writeFileSync(config,saved(a.id)+saved(name+'@other','session_start')+
+    saved(a.id,'user_prompt_submit').replace('trusted_hash','unrelated'));
+  const r=read();
+  assert.equal(r.reason,'source-not-listed');
+  assert.deepEqual(r.handlers.map(h=>h.savedTrust),['unknown','unknown','unknown']);
+  fs.writeFileSync(config,saved(a.id)+saved(name+'@other','session_start')+'[misc]\nvalue="private"');
+  const result=read();
+  assert.deepEqual(result.handlers.map(h=>h.savedTrust),['not-found','not-found','recorded']);
+  assert.ok(result.handlers.every(h=>h.status==='unverified'));
+  assert.doesNotMatch(JSON.stringify(result),/private|sha256/);
+  for(const content of [saved(a.id).repeat(2),'text="""\n'+saved(a.id)+'"""',saved(a.id).replace('sha256','sha1')]){
+    fs.writeFileSync(config,content);
+    assert.equal(read().handlers[2].savedTrust,'unknown');
+  }
+  const partial=classifyHooks([{pluginId:a.id,enabled:false,eventName:'postToolUse'}],a);
+  assert.equal(hookEvidence(partial,a),partial);
+  assert.equal(partial.handlers[2].status,'disabled');
+});
+test('hook fallback scopes activity to version and source and rejects future timestamps',t=>{
+  const {install,home}=profile(t);
+  const a=installation(install('created-by-me-remote').entry,{CODEX_HOME:home});
+  const now=100000;
+  const check=patch=>hookEvidence({status:'unverified',reason:'app-server-start'},a,{
+    hookRuns:{id:a.id,version:a.version,sessionStart:1,userPromptSubmit:now,postToolUse:now+1,...patch}
+  },now).handlers.map(h=>h.activity);
+  assert.deepEqual(check({}),['stale','fresh','unobserved']);
+  for(const patch of [{id:'other'},{version:'0.1.0'}])assert.deepEqual(check(patch),Array(3).fill('unobserved'));
 });

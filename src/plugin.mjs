@@ -337,6 +337,13 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     // Committed only if the output callback succeeds. A pipe write is
     // evidence of output, never of model receipt or action.
     const trace=session.trace??={maxHookGapMs:0};
+    if(deliver&&active&&!path.relative(active.data,dir)){
+      const {id:source,version}=active;
+      if(trace.hookRuns?.id!==source||trace.hookRuns?.version!==version)
+        trace.hookRuns={id:source,version};
+      const eventKey=name[0].toLowerCase()+name.slice(1);
+      trace.hookRuns[eventKey]=Math.max(trace.hookRuns[eventKey]??0,t);
+    }
     if(trace.at<=t)trace.maxHookGapMs=Math.max(trace.maxHookGapMs,t-trace.at);
     trace.at=Math.max(trace.at??0,t);
     if(deliver&&thresholds.length){
@@ -538,7 +545,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const matched=active&&data&&path.isAbsolute(data)&&!path.relative(data,active.data);
     if(matched)result.installation={id:active.id,version:active.version};
     if(flags.includes('--hooks')){
-      result.hooks=await inspectHooks(matched?active:null);
+      result.hooks=await inspectHooks(matched?active:null,report.observation);
       if(matched){
         try{result.installation.otherCached=otherCopies(active);}
         catch{result.installation.otherCached=null;}
@@ -565,7 +572,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
         const test=takeTest(event,dir);
         if(test){process.stdout.write(JSON.stringify(test));deliver=undefined;}
       }
-      if(deliver&&event.hook_event_name==='UserPromptSubmit'&&typeof event.prompt==='string'&&event.prompt.startsWith('Fuel Guard save ')){
+      if(deliver){
         try{active=installation(process.argv[1]);}catch{/* No verified target. Keep monitoring. */}
       }
       await observe(event,{budget:remaining(2200),deliver,active}).catch(()=>{});

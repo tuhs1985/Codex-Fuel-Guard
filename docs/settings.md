@@ -18,7 +18,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.8\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.9\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 
@@ -53,5 +53,5 @@ New profiles report unconfigured until you explicitly choose a daily policy. Use
 
 1. Record the effective date, reset, baseline, current-period minimum, total used, settings and authorized grants. Stop all writers before copying. Make a SQLite backup using the backup API plus daily-recovery.json in a private folder. Retain the exact older package.
 2. Keep the same plugin and source IDs. Refresh the dedicated source in place and re-add the package using the documented selector. Never run old and new hooks together. Recheck trust, one handler per event and real health. Verify balances against independent evidence before relying on the upgrade.
-3. If rolling back, pause hooks, preserve newer state separately and restore the matching earlier package and backup together. Reconcile intervening usage and reapply only valid grants. Versions before 0.7.8 cannot read the optional weeklyThresholds field. Restore the paired prior backup. Older 0.3.3 cannot represent custom preferences or import a lower minimum after upward jitter. Keep the independent ledger authoritative and retain the stricter spending decision. On return to this alpha supply the verified current-period minimum with --low if it predates the restored snapshot. Never import a minimum from an earlier weekly period.
+3. If rolling back, pause hooks, preserve newer state separately and restore the matching earlier package and backup together. Reconcile intervening usage and reapply only valid grants. Versions before 0.7.7 cannot read the optional weeklyThresholds field. Restore the paired prior backup. Older 0.3.3 cannot represent custom preferences or import a lower minimum after upward jitter. Keep the independent ledger authoritative and retain the stricter spending decision. On return to this alpha supply the verified current-period minimum with --low if it predates the restored snapshot. Never import a minimum from an earlier weekly period.
 4. Run `node scripts/probe-upgrade.mjs` from a Git checkout with tag v0.3.3 for the disposable accounting rehearsal. It uses synthetic readings and sequential writers and never changes trust. Test actual desktop replacement separately.

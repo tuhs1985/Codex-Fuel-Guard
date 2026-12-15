@@ -55,7 +55,7 @@ export function classifyHooks(rows,active){
     const h=matches[0];
     const command=h?.command?.replaceAll('\\','/');
     const target=active.entry?.replaceAll('\\','/');
-    return {event,status:!h?'missing':matches.length>1?'duplicate':!h.enabled?'disabled':
+    return {event,status:!h?(own.length?'missing':'unverified'):matches.length>1?'duplicate':!h.enabled?'disabled':
       target&&!command?.includes(target)?'entry-mismatch':
       h.trustStatus==='trusted'?'trusted':'review-required'};
   });
@@ -64,17 +64,72 @@ export function classifyHooks(rows,active){
     'attention':'ready',handlers,otherEnabled};
 }
 
-// Explicit diagnostics only. Never run this RPC from a normal hook.
-export async function inspectHooks(active){
-  let rpc;
+// Read only Codex's canonical, single-handler state tables during explicit
+// diagnostics. Saved hashes are historical and not bound to this cache version.
+// Never display TOML, hashes, or parser errors. Unknown formats stay unknown.
+function savedRecords(active){
   try{
-    rpc=new AppServer({executable:discoverCodex()});
+    const file=path.resolve(active.cache,'..','..','config.toml');
+    const stat=fs.lstatSync(file);
+    if(!stat.isFile()||stat.size>2*1024*1024)return;
+    const text=fs.readFileSync(file,'utf8');
+    if(text.includes('"""')||text.includes("'''"))return;
+    const keys=new Map(expected.map(event=>{
+      const name=event.replace(/[A-Z]/g,c=>'_'+c.toLowerCase());
+      return ['[hooks.state."'+active.id+':hooks/hooks.json:'+name+':0:0"]',event];
+    }));
+    const records=new Map();
+    let fields;
+    for(const line of text.split(/\r?\n/)){
+      const s=line.trim();
+      if(!s||s.startsWith('#'))continue;
+      if(s.startsWith('[')){
+        const event=keys.get(s);
+        fields=undefined;
+        if(!event)continue;
+        if(records.has(event))return;
+        fields=new Set();
+        records.set(event,fields);
+      }else if(fields){
+        const key=/^(trusted_hash|trusted_content_hash)\s*=\s*"sha256:[a-f0-9]{64}"$/.exec(s)?.[1];
+        if(!key||fields.has(key))return;
+        fields.add(key);
+      }
+    }
+    return records;
+  }catch{return;}
+}
+
+export function hookEvidence(report,active,observation,now=Date.now()){
+  if(!active||report.status!=='unverified')return report;
+  const records=savedRecords(active);
+  const trace=observation?.hookRuns;
+  const handlers=expected.map(event=>{
+    const fields=records?.get(event);
+    const last=trace?.id===active.id&&trace.version===active.version?trace[event]:undefined;
+    const at=Number.isSafeInteger(last)&&last>0&&last<=now?last:null;
+    return {event,status:'unverified',
+      savedTrust:!records?'unknown':fields?.has('trusted_hash')&&fields.has('trusted_content_hash')?'recorded':'not-found',
+      lastRun:at,activity:!at?'unobserved':now-at>90000?'stale':'fresh'};
+  });
+  return {...report,reason:report.reason??'source-not-listed',handlers};
+}
+
+// Explicit diagnostics only. Never run this RPC from a normal hook.
+export async function inspectHooks(active,observation){
+  let rpc,report,phase='app-server-start';
+  try{
+    const executable=discoverCodex();
+    if(!active)return {status:'unverified',reason:'unknown-installation'};
+    rpc=new AppServer({executable});
     const info=await rpc.connect();
     const cliVersion=info?.userAgent?.match(/\/(\d+\.\d+\.\d+[a-zA-Z0-9.-]*)/)?.[1]??'unknown';
+    phase='hooks-read';
     const {data}=await rpc.rpc('hooks/list',{cwds:[process.cwd()]});
-    return {...classifyHooks(data[0].hooks,active),cliVersion};
-  }catch(e){return {status:'unverified',reason:e.code==='CODEX_NOT_FOUND'?'codex-not-found':'hooks-read'};}
+    report={...classifyHooks(data[0].hooks,active),cliVersion};
+  }catch(e){report={status:'unverified',reason:e.code==='CODEX_NOT_FOUND'?'codex-not-found':phase};}
   finally{rpc?.close();}
+  return hookEvidence(report,active,observation);
 }
 
 export function storageReason(error){

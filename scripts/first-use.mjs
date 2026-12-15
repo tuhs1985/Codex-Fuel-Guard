@@ -305,6 +305,12 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
     input:JSON.stringify({session_id:id,hook_event_name:'UserPromptSubmit',prompt})});
   assert.equal(status().settings.creditStep,25);
   assert.match(submit(confirmation),/confirmation accepted/);
+  const afterSave=status('--hooks');
+  const promptRow=afterSave.hooks.handlers.find(h=>h.event==='userPromptSubmit');
+  assert.equal(afterSave.hooks.reason,'source-not-listed');
+  assert.equal(promptRow.status,'unverified');
+  assert.equal(promptRow.activity,'fresh');
+  assert.equal(afterSave.observation.hookRuns.version,version);
   assert.deepEqual(status().settings.weeklyThresholds,[35,15,5]);
   assert.deepEqual(status().settings.thresholds,[20,10,5]);
   call('reconcile',day,'71','1',String(reset),'--from-ledger');
@@ -329,7 +335,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.7';
+  const prior='0.7.8';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -341,7 +347,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const install=(archive,v,first=false)=>{
     ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog,{legacy077:v===prior});
+    audit(catalog);
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);
