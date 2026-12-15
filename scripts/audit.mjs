@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 
 const plugin='plugins/fuel-guard-preview/';
-const modules=['plugin','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
+const modules=['plugin','confirmation','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
 const approved=new Set([
   '.agents/plugins/marketplace.json','README.md','PRIVACY.md','NOTICES.md',
   ...['settings','diagnostics','compatibility','distribution'].map(x=>'docs/'+x+'.md'),
@@ -85,6 +85,7 @@ export function audit(dir,options){
   }
   for(const file of approved){
     if(options?.legacy076&&file===plugin+'LICENSE')continue;
+    if(options?.legacy077&&[plugin+'snapshot.mjs',plugin+'confirmation.mjs'].includes(file))continue;
     if(!hashes.has(file))throw Error('Missing package member '+file);
   }
   return hashes;

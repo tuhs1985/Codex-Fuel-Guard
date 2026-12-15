@@ -2,11 +2,13 @@
 
 The installed skills are fuel-status, fuel-doctor, fuel-configure and fuel-override. Invoke them from the skill picker. Configuration and temporary extensions require explicit requests. Review executable hook commands separately in Settings → Hooks. Trust the intended installation only.
 
+A verified-copy read means SQLite could not open the live store directly. Fuel Guard read a temporary copy including committed WAL changes and checked matching source hashes before and after. This requires readable source files, writable private temp space, no rollback journal and at most 32 MiB of inputs. Changes during capture can prevent the check. This does not verify hook write access. Use --hooks separately when checking registration.
+
 For a direct check use the paths in [settings](settings.md) and run the following from the affected project.
 
 ```powershell
-node $entry status --profile
-node $entry status --profile --hooks
+node $entry status --profile --read-only
+node $entry status --profile --read-only --hooks
 ```
 
 For an initialized profile, storage.databaseBytes and storage.walBytes report main SQLite and write-ahead log file sizes separately. storage.retainedSessions counts stored chat and worker records, including inactive recipients retained for up to 30 days before pruning on refresh. SQLite can reuse free space. No automatic VACUUM runs.
@@ -27,7 +29,7 @@ The second command asks a short-lived local Codex app-server for hooks/list. It 
 | invalid-data-path | Check that the plugin data path is a writable directory. Preserve conflicting files for review. If storage cannot hold receipts, only SessionStart issues the fallback alert. |
 | hooks missing, duplicate, disabled or review-required | Inspect this profile's installations and Settings → Hooks. Enable only the intended version. |
 | hooks unverified | Check the installed Codex App location and normal local permissions. No assumption about trust is possible. |
-| storage-unavailable with access-or-open-denied | Retry the same command in ordinary Windows PowerShell through the normal permission flow. SQLite may need WAL sidecars even on reads. Never start a second monitor. |
+| storage-unavailable with access-or-open-denied | Offer an ordinary Windows read-only check once. SQLite may need WAL sidecars even on reads. Never start a second monitor. |
 | probe-cleanup-failed | Check directory delete permissions. A zero-byte .fuel-guard-check-* file may remain. Preserve other files. |
 | Node.js 24 or SQLite error | Install the standard Node.js 24 Windows build. Check NODE_OPTIONS for --no-experimental-sqlite and restart Codex after correcting the runtime. |
 | busy | Retry after the current operation. Preserve SQLite and both sidecars. |

@@ -285,7 +285,26 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   assert.deepEqual(report.hooks.otherEnabled,[plugin]);
   assert.equal(report.hooks.status,'unverified');
   const day=report.daily.date;
-  call('configure',day,'--user-authorized','creditStep=5','dailyLimit=15','weeklyThresholds=35,15,5');
+  const acl=path.join(system,'System32','icacls.exe');
+  // A prior status read can leave existing sidecars usable even under a create deny.
+  const {DatabaseSync}=await import('node:sqlite');
+  const writer=new DatabaseSync(path.join(target,'shadow.sqlite'));
+  try{writer.exec('PRAGMA wal_checkpoint(TRUNCATE)');}finally{writer.close();}
+  assert.ok(!fs.existsSync(path.join(target,'shadow.sqlite-wal')));
+  const original=hash(path.join(target,'shadow.sqlite'));
+  let confirmation;
+  run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
+  try{
+    assert.throws(()=>fs.writeFileSync(path.join(target,'canary'),'fixture'),/EACCES|EPERM/);
+    const restricted=status('--read-only');
+    assert.equal(restricted.readMode,'verified-copy',JSON.stringify(restricted));
+    confirmation=JSON.parse(call('preview','creditStep=5','dailyLimit=15','weeklyThresholds=35,15,5')).confirmation;
+    assert.equal(hash(path.join(target,'shadow.sqlite')),original);
+  }finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
+  const submit=prompt=>run(process.execPath,[remote,'--advisories'],{extra:{PLUGIN_DATA:target},
+    input:JSON.stringify({session_id:id,hook_event_name:'UserPromptSubmit',prompt})});
+  assert.equal(status().settings.creditStep,25);
+  assert.match(submit(confirmation),/confirmation accepted/);
   assert.deepEqual(status().settings.weeklyThresholds,[35,15,5]);
   assert.deepEqual(status().settings.thresholds,[20,10,5]);
   call('reconcile',day,'71','1',String(reset),'--from-ledger');
@@ -310,7 +329,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.6';
+  const prior='0.7.7';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -322,7 +341,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const install=(archive,v,first=false)=>{
     ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog,{legacy076:v===prior});
+    audit(catalog,{legacy077:v===prior});
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);

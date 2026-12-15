@@ -14,13 +14,15 @@ try{
   console.error(message);
   process.exit(1);
 }
+import {applyPolicy,preview,confirmPolicy} from './confirmation.mjs';
+import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
 import {summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
-import {settings,configure,parseChanges} from './settings.mjs';
+import {settings,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
-import {usable,detectPlan,track,daily,dailyWarning,override,quotaAdvice,localDay} from './allowance.mjs';
+import {detectPlan,track,daily,dailyWarning,quotaAdvice,localDay} from './allowance.mjs';
 
 const database=dir=>path.join(dir,'shadow.sqlite');
 const failureFile=dir=>path.join(dir,'shadow-failure.json');
@@ -223,7 +225,7 @@ async function storageAlert(dir,id,name,deliver,end){
 }
 
 export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
-  now=Date.now,budget=2200,deliver,initialize=false}={}){
+  now=Date.now,budget=2200,deliver,initialize=false,active}={}){
   const start=performance.now(),end=start+budget;
   if(!events.includes(event?.hook_event_name))return;
   if(!dir||!path.isAbsolute(dir)){
@@ -308,6 +310,13 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.history=record.history.slice(-64);
       guard.acknowledge(id,pending,!deliver);
     }
+    // Only a trusted prompt handler may apply an exact, user-visible confirmation.
+    if(deliver&&active&&name==='UserPromptSubmit'&&!path.relative(active.data,dir)){
+      record.state=state;
+      const applied=confirmPolicy(record,active,event,now());
+      if(applied===true)advice.push('[FUEL GUARD] Settings confirmation accepted. Verify saved values with status --profile --read-only.');
+      if(applied===false)advice.push('[FUEL GUARD] Confirmation rejected. Check fresh status and generate a new preview.');
+    }
     const marker=outageFile(dir,id);
     const storageDown=deliver&&fs.existsSync(marker);
     if(deliver){
@@ -372,12 +381,8 @@ export function changeAllowance(dir,options,now=Date.now()){
     const row=db.prepare('SELECT body FROM cache WHERE id=1').get();
     if(!row)throw Error(setup);
     const record=JSON.parse(row.body);
-    if(options.operation==='configure'&&(record.failed||!record.day||!usable(record.state,now)||
-       record.day.seen!==record.state.windows['codex:10080'].seenAt||
-       Math.abs(record.day.reset-record.state.windows['codex:10080'].resetsAt)>60))throw Error(setup);
     restoreDay(dir,record);
-    const result=options.operation==='configure'?
-      configure(record,options,daily(record,record.state,now,options.issuer).date):override(record,options,now);
+    const result=applyPolicy(record,options,now);
     checkpointDay(dir,record);
     db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(record));
     db.exec('COMMIT');
@@ -398,7 +403,16 @@ function checkEmptyStorage(dir,result,probe){
   return {...result,storageCheck:'writable'};
 }
 
-export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,{probe=false}={}){
+export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options={}){
+  const direct=readReport(dir,now,id,options);
+  if(direct.reason!=='access-or-open-denied'||!fs.existsSync(database(dir)))return direct;
+  try{
+    const report=readSnapshot(dir,tmp=>readReport(tmp,now,id,{...options,probe:false}));
+    return {...report,readMode:'verified-copy'};
+  }catch{return direct;}
+}
+
+function readReport(dir,now,id,{probe=false,proposal}={}){
   const result={mode:'shadow',health:'unobserved',lastFailure:null};
   if(!dir||!path.isAbsolute(dir))return {...result,health:'missing-data-path'};
   let db;
@@ -423,6 +437,10 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,{probe=
       result.recovery=record.recoveryDigest?'backed-up':'pending';
     }catch{
       return {...result,health:'degraded',recovery:'conflict',daily:{status:'unknown',left:null}};
+    }
+    if(proposal){
+      try{result.preview=preview(record,proposal.active,id,proposal.body,now);}
+      catch(e){result.previewError=e.message;}
     }
     const fresh=x=>x.available&&x.seenAt<=now&&now-x.seenAt<=90000;
     const windows=Object.values(state.windows).filter(w=>fresh(w)&&(!w.resetsAt||now<w.resetsAt*1000));
@@ -460,7 +478,8 @@ export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,{probe=
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   let active;
-  if(process.argv[3]==='--profile'||process.argv.includes('--hooks')){
+  const byProfile=process.argv[3]==='--profile';
+  if(byProfile||process.argv.includes('--hooks')){
     try{active=installation(process.argv[1]);}
     catch{
       if(process.argv[3]==='--profile'){
@@ -470,7 +489,19 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     }
     if(process.argv[3]==='--profile')process.argv[3]=active.data;
   }
-  if(process.argv[2]==='configure'){
+  if(process.argv[2]==='preview'){
+    if(!active||!byProfile){
+      console.error('Use preview --profile with the installed plugin.');
+      process.exit(1);
+    }
+    const report=doctor(active.data,Date.now(),process.env.CODEX_THREAD_ID,
+      {proposal:{active,body:process.argv.slice(4).join(' ')}});
+    if(!report.preview){
+      console.error(report.previewError??'Cannot preview. Check current account, work day and storage.');
+      process.exit(1);
+    }
+    console.log(JSON.stringify(report.preview));
+  }else if(process.argv[2]==='configure'){
     const [dir,date,flag,...args]=process.argv.slice(3);
     if(flag!=='--user-authorized')throw Error('Explicit --user-authorized required');
     let result;
@@ -515,7 +546,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     }
     console.log(JSON.stringify(result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
-    throw Error('Unknown command. Use status, doctor, configure, reconcile, override or arm-test.');
+    throw Error('Unknown command. Use status, doctor, preview, configure, reconcile, override or arm-test.');
   }else{
     const start=performance.now();
     const dir=process.env.PLUGIN_DATA;
@@ -534,7 +565,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
         const test=takeTest(event,dir);
         if(test){process.stdout.write(JSON.stringify(test));deliver=undefined;}
       }
-      await observe(event,{budget:remaining(2200),deliver}).catch(()=>{});
+      if(deliver&&event.hook_event_name==='UserPromptSubmit'&&typeof event.prompt==='string'&&event.prompt.startsWith('Fuel Guard save ')){
+        try{active=installation(process.argv[1]);}catch{/* No verified target. Keep monitoring. */}
+      }
+      await observe(event,{budget:remaining(2200),deliver,active}).catch(()=>{});
     }catch{
       if(dir&&path.isAbsolute(dir))failure(dir,'input',start);
     }finally{clearTimeout(timeout);}

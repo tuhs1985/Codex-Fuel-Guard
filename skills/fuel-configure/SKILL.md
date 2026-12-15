@@ -11,7 +11,7 @@ Run `& $node $entry status --profile --read-only`. Verify installation.id and ve
 
 ## Open settings
 
-When the user opens setup or asks to review settings, show one compact table in chat. Show actual stored values first. Distinguish a new unconfigured profile from an explicit off choice. Offer one or more edits by number or name, or keep everything. Use choice controls if available and accept custom values in chat. Do not require the user to type commands.
+When the user opens setup or asks to review settings, show one compact table in chat. Show actual stored values first. Distinguish a new unconfigured profile from an explicit off choice. Offer one or more edits by number or name, or keep everything. Use choice controls if available and accept custom values in chat. The user can paste a single confirmation in chat.
 
 | Setting | How to display it | Choices |
 |---|---|---|
@@ -26,6 +26,8 @@ If five-hour coverage is not applicable, label row 1 as the base list. Only week
 
 Preview changed rows with old and new values and ask for confirmation before saving menu edits. Cancel, keep, or simply viewing settings must never write. For a direct explicit request change only the requested settings. Require the actual CODEX_THREAD_ID, a fresh weekly reading, a current work date and explicit authorization. Recheck before saving. If the date or affected values changed, refresh the preview and ask again.
 
-Apply all approved changes in one `& $node $entry configure --profile DATE --user-authorized KEY=VALUE` command. Use daily.date. Quote comma lists in PowerShell. Only use validated integers. Supported keys are thresholds, weeklyThresholds, creditStep and dailyLimit. Percentage lists contain 1–10 distinct integers from 1 to 99. Use weeklyThresholds=inherit to link and dailyLimit=off to disable. Never revoke an active extension automatically. Re-read status, verify each change and report any failure.
+Generate a read-only preview with `& $node $entry preview --profile 'KEY=VALUE'` using one argument per edit. Quote comma lists in PowerShell. Only use validated integers. Supported keys are thresholds, weeklyThresholds, creditStep and dailyLimit. Percentage lists contain 1–10 distinct integers from 1 to 99. Use weeklyThresholds=inherit to link and dailyLimit=off to disable. Never revoke an active extension automatically. Re-read status, verify each change and report any failure.
 
-If the first day is unverified, request independent current-day evidence before using `& $node $entry reconcile --profile DATE BASELINE USED RESET --low=LOW --from-ledger`. Use Unix reset seconds and the minimum for that weekly period. Never invent earlier spending. Otherwise wait for the next verified local day. Re-read status and report the resulting policy and any uncertainty.
+If the first day is unverified, request independent current-day evidence before using `& $node $entry preview --profile reconcile baseline=N used=N reset=N low=N` as a separate preview. Use Unix reset seconds and the minimum for that weekly period. Never invent earlier spending. Otherwise wait for the next verified local day. Re-read status and report the resulting policy and any uncertainty.
+
+Show before and after, including the ledger numbers for reconciliation. Present the entire generated confirmation as one copyable line. Only the user should submit it alone in this same main chat within five minutes. Never submit it yourself, emulate a hook, or run it in a shell. The trusted UserPromptSubmit hook saves changes. After submission always verify with `& $node $entry status --profile --read-only`. A missing response or acknowledgement alone cannot establish success. If unchanged, check trust and freshness before offering a new preview. Avoid repeated permission requests. If unavailable, explain the ordinary PowerShell option. Never use this flow for temporary grants.
