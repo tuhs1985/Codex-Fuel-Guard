@@ -4,7 +4,9 @@ The installed skills are fuel-status, fuel-doctor, fuel-configure and fuel-overr
 
 A verified-copy read means SQLite could not open the live store directly. Fuel Guard read a temporary copy including committed WAL changes and checked matching source hashes before and after. This requires readable source files, writable private temp space, no rollback journal and at most 32 MiB of inputs. Changes during capture can prevent the check. This does not verify hook write access. Use --hooks separately when checking registration.
 
-For a direct check use the paths in [settings](settings.md) and run the following from the affected project.
+On Unix call `/bin/sh "$entry" status --profile --read-only` with the absolute installed launch.sh path. Add --hooks for registration. Never escalate merely to repeat an inconclusive registration check.
+
+On Windows use the paths in [settings](settings.md) and run the following from the affected project.
 
 ```powershell
 node $entry status --profile --read-only

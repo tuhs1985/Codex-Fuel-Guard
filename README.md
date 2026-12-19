@@ -1,10 +1,25 @@
-# Fuel Guard 0.7.9 · Windows private alpha
+# Fuel Guard 0.7.10 · Cross-platform development preview
 
 ![Fuel Guard](assets/icon.png)
 
 Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in account at session start, prompt submission and tool completion. A tool-free stretch can pass a threshold before there is an opportunity to warn. No daemon, monitoring inference or separate API key is required.
 
 **MIT licensed · pre-release build.** The [published 0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains current. Keep evaluation separate from an existing installation. The original daemon is archived.
+
+## 0.7.10 test packages
+
+Use a disposable profile and external Node 24 with SQLite. Keep working 0.7.9 installations in place until a controlled upgrade. Each picker contains one plugin.
+
+| Target | Picker ZIP | Evidence |
+|---|---|---|
+| Windows x64 | fuel-guard-0.7.10-picker.zip | Windows fixture tests |
+| Apple Silicon | fuel-guard-0.7.10-macos-arm64-picker.zip | Experimental, awaiting a Mac |
+| Linux x64 | fuel-guard-0.7.10-linux-x64-picker.zip | Offline CLI fixture, desktop unverified |
+| Linux ARM64 | fuel-guard-0.7.10-linux-arm64-picker.zip | Experimental, awaiting an ARM64 host |
+
+Check [platform prerequisites](docs/compatibility.md). Match OS and Node architecture. Verify the supplied checksum. Where available, upload the picker, install and review its three hooks. Open a fresh chat and ask “Run Fuel Doctor with hook diagnostics and report the version and each handler's activity. Leave my settings unchanged.” Report missing client features without relaxing OS protections.
+
+Daily history stays local. Keep daily guidance off on secondary devices until usage is reconciled. Build all pickers on Windows with `node scripts/package-all.mjs`.
 
 ## Windows requirements
 
@@ -19,7 +34,7 @@ The Windows ZIP is the tested local marketplace route below. The picker ZIP is a
 ## Install from the Windows ZIP
 
 1. Check the Windows requirements above. Review [privacy](PRIVACY.md) before installation.
-2. Compare `Get-FileHash .\fuel-guard-0.7.9-windows.zip -Algorithm SHA256` with your trusted copy of the supplied checksum. Extract the whole archive into a permanent local folder. Open PowerShell there.
+2. Compare `Get-FileHash .\fuel-guard-0.7.10-windows.zip -Algorithm SHA256` with your trusted copy of the supplied checksum. Extract the whole archive into a permanent local folder. Open PowerShell there.
 3. Register the extracted directory and install the plugin. If Codex is absent from PATH use the call operator with its full executable path.
 
 ```powershell
@@ -29,11 +44,11 @@ codex plugin add fuel-guard-preview@fuel-guard-lab
 
 4. In Settings → Hooks review SessionStart, UserPromptSubmit and PostToolUse for Fuel Guard. Each runs the packaged plugin.mjs through the standard Node.js installation. Approve only the expected commands. Start a new task and use **fuel-status**. Use **fuel-doctor** if handlers are missing or data is stale.
 
-The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. The manifest lists Chaosbrand Workshop as the developer. Desktop upload and installation were observed through 0.7.8. The 0.7.9 picker still needs a live check. [Switch sources safely](docs/settings.md#switching-installation-sources) before using another archive. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
+The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. The manifest lists Chaosbrand Workshop as the developer. Desktop upload and installation were observed through 0.7.9. The 0.7.10 picker still needs a live check. [Switch sources safely](docs/settings.md#switching-installation-sources) before using another archive. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
 
 ## Fuel Guard Settings
 
-Choose setup after installation if your client offers it, or select **Fuel Guard Settings** (fuel-configure) from the skill picker. Review the current values in chat, select settings to edit and confirm the changes. In 0.7.9 paste the generated confirmation alone in the same chat within five minutes. The trusted prompt hook saves it. Verify with Fuel Status. This workflow requires no global AGENTS.md. The weekly list follows the five-hour list until you choose separate values. You can link them again. Daily guidance is optional.
+Choose setup after installation if your client offers it, or select **Fuel Guard Settings** (fuel-configure) from the skill picker. Review the current values in chat, select settings to edit and confirm the changes. In 0.7.10 paste the generated confirmation alone in the same chat within five minutes. The trusted prompt hook saves it. Verify with Fuel Status. This workflow requires no global AGENTS.md. The weekly list follows the five-hour list until you choose separate values. You can link them again. Daily guidance is optional.
 
 ## Choose your policy
 
@@ -46,4 +61,4 @@ See [settings and migration](docs/settings.md), [diagnostics](docs/diagnostics.m
 
 ## Source checkout
 
-Run `node --test test/*.test.mjs test/stress/*.mjs` and `node scripts/package.mjs --advisories` on Windows. Test the resulting archive with `node scripts/probe-plugin.mjs --advisories --package dist/fuel-guard-0.7.9-windows.zip`. Disposable profiles use synthetic data. The Windows ZIP includes the local catalog and documentation. The picker ZIP contains a single plugin.
+Run `node --test test/*.test.mjs test/stress/*.mjs` and `node scripts/package.mjs --advisories` on Windows. Test the resulting archive with `node scripts/probe-plugin.mjs --advisories --package dist/fuel-guard-0.7.10-windows.zip`. Disposable profiles use synthetic data. The Windows ZIP includes the local catalog and documentation. The picker ZIP contains a single plugin.

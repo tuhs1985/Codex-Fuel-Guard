@@ -13,7 +13,7 @@ const expected=['sessionStart','userPromptSubmit','postToolUse'];
 // Cache location is authoritative for CLI calls. Never select by recency or
 // an installed sibling. Hooks themselves continue to use Codex's PLUGIN_DATA.
 export function installation(entry,env=process.env){
-  const home=env.CODEX_HOME||path.join(env.USERPROFILE||os.homedir(),'.codex');
+  const home=env.CODEX_HOME||path.join((process.platform==='win32'?env.USERPROFILE:env.HOME)||os.homedir(),'.codex');
   if(!path.isAbsolute(home)||!path.isAbsolute(entry))throw Error('Absolute profile and entry required');
   const cache=path.join(home,'plugins','cache');
   const parts=path.relative(cache,entry).split(path.sep);
@@ -25,7 +25,8 @@ export function installation(entry,env=process.env){
   const data=path.join(home,'plugins','data',name+'-'+source);
   if(env.PLUGIN_DATA&&(!path.isAbsolute(env.PLUGIN_DATA)||path.relative(data,env.PLUGIN_DATA)))
     throw Error('Conflicting plugin data path');
-  return {id:name+'@'+source,version,entry,cache,data};
+  const launcher=process.platform==='win32'?entry:path.join(path.dirname(entry),'launch.sh');
+  return {id:name+'@'+source,version,entry,launcher,cache,data};
 }
 
 // A retained cache can outlive an enabled install. Never open another copy's database.
@@ -54,7 +55,7 @@ export function classifyHooks(rows,active){
     const matches=own.filter(row=>row.eventName===event);
     const h=matches[0];
     const command=h?.command?.replaceAll('\\','/');
-    const target=active.entry?.replaceAll('\\','/');
+    const target=(active.launcher??active.entry)?.replaceAll('\\','/');
     return {event,status:!h?(own.length?'missing':'unverified'):matches.length>1?'duplicate':!h.enabled?'disabled':
       target&&!command?.includes(target)?'entry-mismatch':
       h.trustStatus==='trusted'?'trusted':'review-required'};

@@ -40,8 +40,8 @@ function checkListing(m){
   if(problems.length)throw Error('Invalid Fuel Guard manifest fields: '+problems.join(', '));
 }
 
-export function inspect(name,data,{legacy076=false}={}){
-  if(!approved.has(name))throw Error('Unexpected package member '+name);
+export function inspect(name,data,{legacy076=false,unix=false}={}){
+  if(!approved.has(name)&&!(unix&&name===plugin+'launch.sh'))throw Error('Unexpected package member '+name);
   if(name.endsWith('.png')){
     if(data.readUInt32BE(0)!==0x89504e47)throw Error('Invalid image');
     return;
@@ -87,5 +87,6 @@ export function audit(dir,options){
     if(options?.legacy076&&file===plugin+'LICENSE')continue;
     if(!hashes.has(file))throw Error('Missing package member '+file);
   }
+  if(options?.unix&&!hashes.has(plugin+'launch.sh'))throw Error('Missing Unix launcher');
   return hashes;
 }

@@ -4,12 +4,14 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {root} from './build-plugin.mjs';
+import {root,targetName} from './build-plugin.mjs';
 import {audit} from './audit.mjs';
 
 if(!process.argv.includes('--advisories'))throw Error('Only package the advisory build');
 const repo=fileURLToPath(new URL('../',import.meta.url));
 const {version}=JSON.parse(fs.readFileSync(path.join(repo,'package.json')));
+const windows=targetName==='windows-x64';
+const options={unix:!windows};
 const name='fuel-guard-'+version+'-windows.zip';
 for(const file of ['README.md','PRIVACY.md','NOTICES.md','docs/diagnostics.md',
   'docs/distribution.md','docs/settings.md','docs/compatibility.md']){
@@ -19,12 +21,12 @@ for(const file of ['README.md','PRIVACY.md','NOTICES.md','docs/diagnostics.md',
 const readme=path.join(root,'README.md');
 fs.writeFileSync(readme,fs.readFileSync(readme,'utf8').replace('(assets/icon.png)','(plugins/fuel-guard-preview/assets/icon.png)').replace('(LICENSE)','(plugins/fuel-guard-preview/LICENSE)'));
 // Keep ZIP bytes stable across Windows Git line-ending settings.
-for(const member of audit(root).keys()){
+for(const member of audit(root,options).keys()){
   if(member.endsWith('.png'))continue;
   const file=path.join(root,member);
   fs.writeFileSync(file,fs.readFileSync(file,'utf8').replaceAll('\r\n','\n'));
 }
-const hashes=audit(root);
+const hashes=audit(root,options);
 function build(name,source,expected){
 const work=fs.mkdtempSync(path.join(repo,'.local','archive-'));
 const archive=path.join(work,name),check=path.join(work,'extracted');
@@ -63,9 +65,9 @@ fs.writeFileSync(target+'.sha256',sum+'  '+name+'\n');
 console.log({target,files:expected.size,sha256:sum});
 }
 
-build(name,root,hashes);
+if(windows)build(name,root,hashes);
 // The desktop picker receives one plugin, without the marketplace wrapper.
 const prefix='plugins/fuel-guard-preview/';
 const members=new Map([...hashes].filter(([f])=>f.startsWith(prefix)).map(([f,h])=>[f.slice(prefix.length),h]));
 assert.ok(members.has('.codex-plugin/plugin.json')&&members.has('hooks/hooks.json'));
-build('fuel-guard-'+version+'-picker.zip',path.join(root,prefix),members);
+build('fuel-guard-'+version+(windows?'':'-'+targetName)+'-picker.zip',path.join(root,prefix),members);

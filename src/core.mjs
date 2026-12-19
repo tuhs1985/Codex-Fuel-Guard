@@ -9,7 +9,7 @@ export function validSessionId(id) {
 export function sameDirectory(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   // Lexical Windows equivalence only; never use paths to discover an identity.
-  if (path.win32.isAbsolute(a) && path.win32.isAbsolute(b))
+  if (!a.startsWith("/") && !b.startsWith("/") && path.win32.isAbsolute(a) && path.win32.isAbsolute(b))
     return path.win32.normalize(a).replace(/[\\/]+$/, "").toLowerCase() ===
       path.win32.normalize(b).replace(/[\\/]+$/, "").toLowerCase();
   return a === b;

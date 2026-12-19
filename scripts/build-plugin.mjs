@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
+import {targetFor,hookCommand,adaptPackage} from './targets.mjs';
+export const targetName=process.argv.find(s=>s.startsWith('--target='))?.slice(9)??'windows-x64';
+const target=targetFor(targetName);
 const {version}=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url)));
 const advisories=process.argv.includes('--advisories');
 const staging=fileURLToPath(new URL('../.local/',import.meta.url));
@@ -25,7 +28,7 @@ json(path.join(plugin,'.codex-plugin/plugin.json'),{
     capabilities:['Quota warnings','Daily allowance tracking','Credit balance alerts'],
     displayName:advisories?'Fuel Guard':'Fuel Guard (shadow)',
     shortDescription:'Local Codex quota warnings',
-    longDescription:'See shared quota and credit warnings at existing task boundaries. Optional daily pacing follows your local calendar. Windows desktop with Node.js 24. Advisory only.',
+    longDescription:'See shared quota and credit warnings at existing task boundaries. Optional daily pacing follows your local calendar. '+target.label+' with Node.js 24. Advisory only.',
     brandColor:'#128478',composerIcon:'./assets/icon.png',logo:'./assets/logo.png'
   },
   description:advisories?'Plan-aware warnings and shared daily allowance.':'Plan-aware shadow monitoring and shared daily allowance.'
@@ -33,7 +36,7 @@ json(path.join(plugin,'.codex-plugin/plugin.json'),{
 const hooks={};
 for(const event of ['SessionStart','UserPromptSubmit','PostToolUse']){
   hooks[event]=[{hooks:[{type:'command',timeout:3,
-    command:'$node=Join-Path $env:ProgramFiles "nodejs\\node.exe"; if (!(Test-Path -LiteralPath $node -PathType Leaf) -or (Get-Item -LiteralPath $node).VersionInfo.FileMajorPart -lt 24) { Write-Error "Fuel Guard requires the standard Windows Node.js 24 installation"; exit 1 }; & $node --disable-warning=ExperimentalWarning "${PLUGIN_ROOT}/plugin.mjs"'+(advisories?' --advisories':''),
+    command:hookCommand(target,advisories),
     statusMessage:'Fuel Guard '+version+(advisories?' (advisories)':' (shadow)')}]}];
 }
 json(path.join(plugin,'hooks/hooks.json'),{hooks});
@@ -43,4 +46,5 @@ for(const file of ['plugin','confirmation','snapshot','recovery','diagnostics','
 fs.cpSync(new URL('../skills/',import.meta.url),path.join(plugin,'skills'),{recursive:true});
 fs.cpSync(new URL('../assets/',import.meta.url),path.join(plugin,'assets'),{recursive:true});
 fs.copyFileSync(new URL('../LICENSE',import.meta.url),path.join(plugin,'LICENSE'));
+adaptPackage(plugin,target);
 console.log(root);

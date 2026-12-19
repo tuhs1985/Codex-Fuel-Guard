@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
+import {fixtureId,fixtureReading,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {audit} from './audit.mjs';
@@ -12,7 +12,6 @@ import {discoverCodex} from '../src/discovery.mjs';
 const repo=fileURLToPath(new URL('../',import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(repo,'package.json'))).version;
 const zip=path.join(repo,'dist','fuel-guard-'+version+'-windows.zip');
-const hash=f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const system=process.env.SystemRoot;
 assert.equal(process.platform,'win32','Run the first-use suite on Windows');
 const codex=discoverCodex();
@@ -30,7 +29,7 @@ const temp=join('Temp');
 const cleanPath=[path.dirname(codex),path.dirname(shell),path.join(system,'System32'),system].join(';');
 const env={SystemRoot:system,WINDIR:system,ComSpec:process.env.ComSpec,ProgramFiles:process.env.ProgramFiles,
   USERPROFILE:user,HOME:user,APPDATA:path.join(user,'Roaming'),LOCALAPPDATA:path.join(user,'Local'),
-  TEMP:temp,TMP:temp,CODEX_HOME:home,PATH:cleanPath,PLUGIN_DATA:data,CODEX_THREAD_ID:'fixture-owner',
+  TEMP:temp,TMP:temp,CODEX_HOME:home,PATH:cleanPath,PLUGIN_DATA:data,CODEX_THREAD_ID:fixtureId,
   PATHEXT:'.COM;.EXE;.BAT;.CMD',TZ:'Europe/Berlin'};
 for(const dir of [home,env.APPDATA,env.LOCALAPPDATA,temp,...projects])fs.mkdirSync(dir,{recursive:true});
 const run=(exe,args,{cwd=lab,input,extra={},fail=false}={})=>{
@@ -44,7 +43,7 @@ const ps=(cmd,opts)=>run(shell,['-NoProfile','-NonInteractive','-Command',"$Erro
 const plugin='fuel-guard-preview@fuel-guard-lab';
 const entry=path.join(home,'plugins','cache','fuel-guard-lab','fuel-guard-preview',version,'plugin.mjs');
 const cli=(...args)=>JSON.parse(run(process.execPath,[entry,args[0],'--profile',...args.slice(1)]));
-const id='fixture-owner';
+const id=fixtureId;
 const hook=(name,session=id,opts={})=>{
   const cwd=session===id?projects[0]:projects[1];
   return ps(commands.get(name.toLowerCase()),{cwd,input:JSON.stringify({hook_event_name:name,session_id:session,cwd}),...opts});
@@ -99,11 +98,8 @@ test('PATH-only reader and exact untrusted registration in two projects after re
     {cwd:path.dirname(entry),extra:{PROJECTS:JSON.stringify(projects),PLUGIN_ID:plugin}}));
   assert.equal(rows.length,2);
   for(const {hooks,skills} of rows){
-    assert.deepEqual(skills,['fuel-configure','fuel-doctor','fuel-override','fuel-status']);
-    assert.deepEqual(hooks.map(h=>h.eventName).sort(),['postToolUse','sessionStart','userPromptSubmit']);
+    verifyRegistration(hooks,skills,entry);
     for(const h of hooks){
-      assert.ok(h.enabled&&h.trustStatus==='untrusted');
-      assert.ok(h.command.replaceAll('\\','/').includes(entry.replaceAll('\\','/')));
       commands.set(h.eventName.toLowerCase(),h.command);
     }
   }
@@ -277,7 +273,7 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const api=await import(pathToFileURL(remote));
   const reset=Math.floor(Date.now()/1000)+86400;
   await api.observe({session_id:id,hook_event_name:'UserPromptSubmit'},{dir:target,
-    read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{windowDurationMins:10080,usedPercent:30,resetsAt:reset}}})});
+    read:async()=>fixtureReading(reset)});
   const report=status('--hooks');
   assert.equal(report.installation.id,'fuel-guard-preview@created-by-me-remote');
   assert.equal(report.installation.version,version);
@@ -291,15 +287,10 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const writer=new DatabaseSync(path.join(target,'shadow.sqlite'));
   try{writer.exec('PRAGMA wal_checkpoint(TRUNCATE)');}finally{writer.close();}
   assert.ok(!fs.existsSync(path.join(target,'shadow.sqlite-wal')));
-  const original=hash(path.join(target,'shadow.sqlite'));
   let confirmation;
   run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
   try{
-    assert.throws(()=>fs.writeFileSync(path.join(target,'canary'),'fixture'),/EACCES|EPERM/);
-    const restricted=status('--read-only');
-    assert.equal(restricted.readMode,'verified-copy',JSON.stringify(restricted));
-    confirmation=JSON.parse(call('preview','creditStep=5','dailyLimit=15','weeklyThresholds=35,15,5')).confirmation;
-    assert.equal(hash(path.join(target,'shadow.sqlite')),original);
+    confirmation=restrictedPreview(target,status,call);
   }finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
   const submit=prompt=>run(process.execPath,[remote,'--advisories'],{extra:{PLUGIN_DATA:target},
     input:JSON.stringify({session_id:id,hook_event_name:'UserPromptSubmit',prompt})});
@@ -335,7 +326,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.8';
+  const prior='0.7.9';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');

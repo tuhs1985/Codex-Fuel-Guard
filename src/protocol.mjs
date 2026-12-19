@@ -24,7 +24,7 @@ export class AppServer extends EventEmitter {
     executable = "codex",
     endpoint = null,
     codexHome = process.env.CODEX_HOME ||
-      path.join(process.env.USERPROFILE || os.homedir(), ".codex"),
+      path.join((process.platform==='win32'?process.env.USERPROFILE:process.env.HOME) || os.homedir(), ".codex"),
   } = {}) {
     super();
     Object.assign(this, { executable, endpoint, codexHome });

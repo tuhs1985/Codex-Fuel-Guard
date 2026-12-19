@@ -12,13 +12,15 @@ Use a separate `preview --profile reconcile baseline=N used=N reset=N low=N` onl
 
 ## Command line
 
+For the experimental Unix pickers use `/bin/sh "$entry"` in place of `node $entry`, with entry pointing to the installed launch.sh. Prefer the packaged skills for setup.
+
 Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the following variables to the current installed version and profile. For a disposable profile, set CODEX_HOME before running the commands.
 
 ```powershell
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.9\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.10\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

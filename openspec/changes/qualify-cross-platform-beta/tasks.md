@@ -2,12 +2,12 @@
 
 ## 1. 0.7.10 — Platform compatibility and restricted profiles
 
-- [ ] 1.1 Record the 0.7.9 control using unit, stress, first-use and package probes. Compare advisory output, ledger and recovery after restart against saved fixtures.
-- [ ] 1.2 Inventory desktop upload, command shell, hook payloads, executable locations and target architecture on Windows x64, macOS arm64 and the tester's Linux system. Publish a compatibility table marking unknowns.
-- [ ] 1.3 Separate launcher generation and discovery by target. Prove hooks and skills use the same profile and pass quoting, Unicode, executable permission, minimal PATH and decoy tests.
-- [ ] 1.4 Generate target picker ZIPs and retain both Windows formats. Verify extracted hashes, manifest identity, three callbacks, four skills and no unrelated files.
-- [ ] 1.5 Split first-use fixtures into portable cases and native access checks. Require a blocked tool write canary, successful hook write, working status and preview without global instructions, prior approvals or elevation.
-- [ ] 1.6 Verify missing registration evidence never triggers repeated escalation. Run SQLite WAL, contention, recovery, midnight, project isolation and timeout tests. Record pass counts and untested targets in the compatibility guide.
+- [x] 1.1 Record the 0.7.9 control using unit, stress, first-use and package probes. Compare advisory output, ledger and recovery after restart against saved fixtures.
+- [x] 1.2 Inventory desktop upload, command shell, hook payloads, executable locations and target architecture on Windows x64, macOS arm64 and the tester's Linux system. Publish a compatibility table marking unknowns.
+- [x] 1.3 Separate launcher generation and discovery by target. Prove hooks and skills use the same profile and pass quoting, Unicode, executable permission, minimal PATH and decoy tests.
+- [x] 1.4 Generate target picker ZIPs and retain both Windows formats. Verify extracted hashes, manifest identity, three callbacks, four skills and no unrelated files.
+- [x] 1.5 Split first-use fixtures into portable cases and native access checks. Require a blocked tool write canary, successful hook write, working status and preview without global instructions, prior approvals or elevation.
+- [x] 1.6 Verify missing registration evidence never triggers repeated escalation. Run SQLite WAL, contention, recovery, midnight, project isolation and timeout tests. Record pass counts and untested targets in the compatibility guide.
 
 ## 2. 0.7.11 — Runtime distribution
 

@@ -1,4 +1,19 @@
-# Persistent Mode and delivery evidence
+# Platform compatibility and delivery evidence
+
+## 0.7.10 target inventory
+
+The [Codex hook contract](https://developers.openai.com/codex/hooks) describes PLUGIN_ROOT, PLUGIN_DATA and plugin trust. Review SessionStart, UserPromptSubmit and PostToolUse. Handlers use hook_event_name, session_id and optional agent_id. Confirmation requires prompt. No separate daemon or global instructions are required.
+
+| Target | Hook and Node 24 | Codex candidates | Evidence |
+|---|---|---|---|
+| Windows x64 | PowerShell, standard Program Files Node | WindowsApps CLI on PATH, per-user OpenAI/Codex/bin builds, absolute PATH | 0.7.9 desktop upload, 0.7.10 isolated tests |
+| macOS arm64 | /bin/sh with /opt/homebrew/opt/node@24/bin/node, /opt/homebrew/bin/node or /usr/local/bin/node | /Applications/Codex.app/Contents/Resources/codex, /opt/homebrew/bin/codex, then common Unix locations | Proposed paths. Shell, import and permissions need a Mac |
+| Linux x64 | /bin/sh with /usr/local/bin/node or /usr/bin/node | Common Unix locations | CLI fixture only. Desktop upload and execution unverified |
+| Linux arm64 | Same as Linux x64 | Common Unix locations | Package only. Tester's CPU unknown |
+
+Common Unix locations in order are /usr/local/bin/codex, /usr/bin/codex and $HOME/.local/bin/codex. Node and Codex must be executable. The Unix launcher is read by /bin/sh and needs no execute bit. Skills use the same absolute launch.sh. A shell-only version manager may be unavailable to the GUI. Report missing prerequisites once. Never escalate solely to retry hook enumeration.
+
+Record OS, CPU, client, upload availability, resolved hook shell, substitution, sandbox access and actual execution separately before claiming native support. Windows remains the ZIP build host. Runtime bundling and cross-device exchange are outside 0.7.10.
 
 ## CLI support policy
 

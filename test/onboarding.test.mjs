@@ -22,13 +22,13 @@ function setup(t){
 }
 test('only absolute executable paths, including PATH-only desktop CLI',t=>{
   const {dir}=setup(t);
-  const file=path.join(dir,process.platform==='win32'?'codex.exe':'codex');
-  fs.writeFileSync(file,'fixture');
+  const file=process.platform==='win32'?path.join(dir,'codex.exe'):'/usr/local/bin/codex';
+  // Simulated existence only. Never create an executable in a system directory.
   const env={PATH:['','relative',dir].join(path.delimiter)};
   assert.equal(discoverCodex({env,exists:()=>true}),file);
-  assert.throws(()=>discoverCodex({env:{PATH:''},exists:()=>true}),{code:'CODEX_NOT_FOUND'});
+  assert.throws(()=>discoverCodex({env:{PATH:''},exists:()=>false}),{code:'CODEX_NOT_FOUND'});
 });
-test('desktop PATH wins over an old build, then redirected AppData remains usable',t=>{
+test('desktop PATH wins over an old build, then redirected AppData remains usable',{skip:process.platform!=='win32'},t=>{
   const {dir}=setup(t);
   const env={ProgramFiles:path.join(dir,'Program Files'),LOCALAPPDATA:path.join(dir,'redirected')};
   const old=path.join(env.LOCALAPPDATA,'OpenAI','Codex','bin','old','codex.exe');
