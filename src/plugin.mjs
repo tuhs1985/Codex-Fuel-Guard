@@ -260,7 +260,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
       record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
     const authority=event.hook_event_name==='UserPromptSubmit'&&typeof event.prompt==='string'&&
-      /^Fuel Guard (grant|revoke) /.test(event.prompt);
+      /^Fuel Guard (grant|revoke|waive|withdraw) /.test(event.prompt);
     const cached=!authority&&!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
       localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
@@ -530,7 +530,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     if(process.argv[3]==='--profile')process.argv[3]=active.data;
   }
   const command=process.argv[2];
-  if(['preview','preview-override','preview-test'].includes(command)){
+  if(['preview','preview-override','preview-waiver','preview-test'].includes(command)){
     if(!active||!byProfile){
       console.error('Use preview --profile with the installed plugin.');
       process.exit(1);
@@ -597,7 +597,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     }
     console.log(JSON.stringify(command==='report'?shareReport(result):result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
-    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-test, configure, reconcile, override or arm-test.');
+    throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, override or arm-test.');
   }else{
     const start=performance.now();
     const dir=process.env.PLUGIN_DATA;

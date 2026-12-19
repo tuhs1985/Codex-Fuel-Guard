@@ -82,6 +82,42 @@ export function track(record,state,now,work){
   d.seen=w.seenAt;
 }
 
+// A waiver suspends daily pacing only. The numeric budget and usage remain visible.
+function applicableWaivers(record,state,now,id){
+  const d=record.day;
+  if(!record.accountObserved||!d.account||d.account!==state.account||!Array.isArray(d.waivers))return [];
+  return d.waivers.filter(w=>w&&validSessionId(w.issuer)&&
+    (w.scope==='shared'||(w.scope==='thread'&&w.issuer===id))&&
+    Number.isSafeInteger(w.at)&&Number.isSafeInteger(w.until)&&w.at<=now&&now<w.until&&
+    localDay(w.at,d.timeZone)===d.date&&localDay(w.until-1,d.timeZone)===d.date);
+}
+
+export function waiverChange(record,issuer,body,now,commit=false){
+  const match=/^(thread|shared) (withdraw|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/.exec(body);
+  if(!match)throw Error('Specify thread or shared and UTC YYYY-MM-DDTHH:mm:ssZ or withdraw');
+  const [,scope,value]=match,d=record.day;
+  const current=daily(record,record.state,now,issuer);
+  if(current.left===null||!record.accountObserved||!d.account||d.account!==record.state.account)
+    throw Error('Fresh daily accounting and matching account evidence required');
+  const previous=applicableWaivers(record,record.state,now,issuer).find(w=>w.scope===scope);
+  const withdraw=value==='withdraw';
+  if(previous&&previous.issuer!==issuer)throw Error('Only the issuer can withdraw this waiver');
+  if(!!previous!==withdraw)throw Error(previous?'Withdraw the existing waiver first':'No active waiver in this scope');
+  const until=withdraw?previous.until:Date.parse(value);
+  if(!withdraw&&(!Number.isSafeInteger(until)||new Date(until).toISOString()!==value.replace('Z','.000Z')||
+     until<=now||localDay(until-1,d.timeZone)!==d.date))
+    throw Error('Use a future UTC expiry through the current local day only');
+  const revision=(d.policyRevision??0)+1;
+  if(commit){
+    const keep=(d.waivers??[]).filter(w=>w.until>now&&w!==previous);
+    if(!withdraw)keep.push({scope,issuer,at:now,until});
+    d.waivers=keep;
+    d.policyRevision=revision;
+  }
+  return {action:withdraw?'withdraw':'waive',scope,day:d.date,timeZone:d.timeZone,
+    until:new Date(until).toISOString(),revision,used:current.used,limit:current.limit};
+}
+
 export function daily(record,state,now,id){
   const {date,timeZone}=period(record,now),d=record.day;
   const absent={date,timeZone,status:'uninitialized',left:null};
@@ -103,7 +139,8 @@ export function daily(record,state,now,id){
   const valid=!record.failed&&date===d.date&&!d.accountConflict&&(!d.account||state.account===d.account)&&usable(state,now)&&
     d.seen===weekly(state).seenAt&&Math.abs(weekly(state).resetsAt-d.reset)<=60;
   const left=valid?Math.max(0,limit-used):null;
-  return {date,timeZone,status:!valid?'unknown':left===0?'limit-reached':'active',
+  const waivers=valid?applicableWaivers(record,state,now,id).map(({scope,until})=>({scope,until})):[];
+  return {date,timeZone,...(waivers.length?{waivers}:{}),status:!valid?'unknown':waivers.length?'waived':left===0?'limit-reached':'active',
     baseline:d.baseline,low:d.low,reset:d.reset,used,limit,left,
     floor:valid?Math.max(0,d.low-left):null,
     overrides:d.overrides,reconciled:d.reconciled,revision:Math.max(shared?.revision??0,thread?.revision??0)};
@@ -151,14 +188,29 @@ export function override(record,options,now){
 
 export function dailyWarning(record,state,now,id,shadow=false){
   const d=daily(record,state,now,id);
-  if(d.left===null||d.left>5)return;
+  if(d.left===null)return;
   const threshold=d.left===0?0:d.left<=2?2:5;
   const receipts=shadow?(record.day.shadowNotified??={}):record.day.notified;
   const prior=receipts[id];
+  if(d.waivers){
+    // The longest applicable authorization determines when pacing resumes.
+    const w=d.waivers.reduce((a,b)=>a.until>=b.until?a:b);
+    if(prior?.until===w.until&&prior.scope===w.scope)return;
+    receipts[id]=w;
+    return {key:'daily-waiver',threshold:null,text:'[FUEL GUARD] '+w.scope+
+      ' daily waiver active until '+new Date(w.until).toISOString()+
+      '. Continue authorized work. Usage still counts. Independent limits apply.'};
+  }
+  if(d.left>5){
+    if(!prior?.until)return;
+    delete receipts[id];
+    return {key:'daily-waiver',threshold:null,text:'[FUEL GUARD] No verified local waiver. '+
+      d.left+' daily points left. Honor any other applicable user authorization.'};
+  }
   if(prior?.threshold<=threshold&&(prior.limit===d.limit||
      (prior.limit===undefined&&prior.revision===d.revision)))return;
   receipts[id]={revision:d.revision,threshold,limit:d.limit};
-  const action=threshold===0?'Preserve state and ask for explicit authorization before further spending.':
+  const action=threshold===0?'Honor existing user authorization, including applicable ledger waivers. Ask only if further spending is not already authorized.':
     threshold===2?'Checkpoint before substantial work.':'Avoid expanding scope.';
   return {key:'daily',threshold,text:'[FUEL GUARD] Shared daily allowance '+d.left+
     ' points left ('+d.used+'/'+d.limit+' used, '+d.timeZone+'). '+action};

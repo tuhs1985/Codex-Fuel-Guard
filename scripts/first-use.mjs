@@ -332,6 +332,16 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
     assert.equal(status().daily.threadGrant,value==='revoke'?null:18);
     assert.equal(status().daily.policyRevision,preview.revision);
   }
+  for(const value of [new Date(Date.now()+60000).toISOString().split('.')[0]+'Z','withdraw']){
+    let preview;
+    run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
+    try{preview=JSON.parse(call('preview-waiver','shared',value));}
+    finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
+    await api.observe({session_id:id,hook_event_name:'UserPromptSubmit',prompt:preview.confirmation},
+      {dir:target,active,read,deliver:async()=>{}});
+    assert.equal(status().daily.status,value==='withdraw'?'active':'waived');
+    assert.equal(status().daily.policyRevision,preview.revision);
+  }
   call('override',day,'thread','18','--user-authorized');
   assert.equal(status().daily.left,17);
   call('override',day,'thread','revoke','--user-authorized');
@@ -353,7 +363,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.11';
+  const prior='0.7.12';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');

@@ -4,6 +4,14 @@ Use the plugin's setup action where available or open Fuel Guard Settings (fuel-
 
 Weekly and five-hour warning levels are remaining percentages of their own windows. The optional daily allowance is measured in weekly percentage points spent. A 15-point budget differs from a warning at 15% remaining. The credit interval does not change either allowance.
 
+## Daily waivers
+
+An explicit applicable user waiver already authorizes spending within its scope. Check the current time, expiry, withdrawal and independent task limits. Do not require a second confirmation to continue. Fuel Guard cannot read chat history or private ledgers for you. Its ordinary floor notice accounts for that uncertainty.
+
+For a **new plugin-managed waiver**, use Fuel Override with `preview-waiver --profile shared YYYY-MM-DDTHH:mm:ssZ` or substitute `thread`. Confirm the user's intended local time and UTC conversion. Shared covers all recipients of this profile including workers. Thread covers the issuing main chat only. Expiry must be in the future through the current local day's end. Only the issuing main chat can withdraw it using `preview-waiver --profile shared withdraw` or its thread equivalent. Use the exact five-minute user confirmation flow below. Unverified daily history or missing current account evidence blocks plugin changes. This does not invalidate separate user authority.
+
+Check daily.policyRevision and daily.waivers in local status. Each until value is Unix milliseconds. While daily.status is waived, left and floor reflect the underlying budget. Spending, quota alerts and credit alerts continue. Each recipient sees the longest applicable expiry at a hook boundary. Withdrawal or expiry restores other applicable permissions and daily guidance at the next eligible boundary. No automatic turn is scheduled. The plugin does not synchronize waivers across devices.
+
 ## Guided checks and temporary changes
 
 Run `setup --profile` from the installed skill for local status and hook inspection. Review prerequisites, coverage, local day and preferences. Cancel by submitting nothing. On first use leave prior spending unknown until verified reconciliation or a new observed day. Missing CLI rows leave live desktop trust unverified.
@@ -30,7 +38,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.12\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.13\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

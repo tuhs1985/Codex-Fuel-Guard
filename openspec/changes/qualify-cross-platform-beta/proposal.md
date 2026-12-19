@@ -9,6 +9,7 @@ Fuel Guard 0.7.9 runs on Windows with a standard Node 24 installation. A tester 
 - **0.7.10** Separate OS launchers and discovery from the shared JavaScript core. Exercise restricted profiles with no personal instructions, prior approvals or writable plugin data from the sandbox.
 - **0.7.11** Qualify runtime choices per target. Prefer a supported host runtime, evaluate private runtime bundles, and retain an explicit external Node fallback.
 - **0.7.12** Provide guided setup, confirmed temporary overrides, a targeted delivery check and an opt-in report safe to share.
+- **0.7.13** Honor existing spending authority and support time-limited daily waivers without losing consumption or requesting duplicate approval.
 - **0.8.0** Run a private beta on independent Windows, Apple Silicon and Linux machines. Gate each support claim separately, including persistence behavior.
 - **0.8.1** Reconcile shared allowance manually across devices without transferring secrets or creating a second daily budget.
 

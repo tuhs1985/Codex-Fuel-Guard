@@ -256,3 +256,96 @@ test('a failed test output cannot cause duplicate delivery on retry',async t=>{
   assert.doesNotMatch((await send('',base,tool)).advice.join(),/SYNTHETIC/);
   assert.equal(report().deliveryTest.output,'uncertain');
 });
+
+const utc=ms=>new Date(ms).toISOString().replace('.000Z','Z');
+
+test('waivers require separate exact consent, account, scope and current policy',async t=>{
+  const {send,view,report}=await prepared(t);
+  const body='shared '+utc(base+60000);
+  const preview=at=>view(body,at,'waiver').preview;
+  assert.equal(report(body).preview,undefined);
+  for(const invalid of ['shared forever','thread withdraw','shared '+utc(base),'shared '+utc(base+86401000),
+    'thread 2026-02-31T22:00:00Z','worker '+utc(base+50000)])
+    assert.equal(view(invalid,base,'waiver').preview,undefined);
+  const p=preview(base);
+  assert.equal(p.action,'waive');
+  for(const extra of [{agent_id:id},{permission_mode:'plan'},{session_id:'elsewhere-chat'}])
+    await send(p.confirmation,base+1,extra);
+  await send(p.confirmation.replace('shared','thread'),base+2);
+  await send(p.confirmation,base+3,{},null);
+  assert.equal(preview(base+3),undefined);
+  await send('fresh',base+16000);
+  await send(view('thread 19',base+16000).preview.confirmation,base+16001);
+  await send(p.confirmation,base+16002);
+  assert.equal(report(undefined,base+16002).daily.status,'active');
+  const fresh=preview(base+16002);
+  await send(fresh.confirmation,base+16003);
+  await send(fresh.confirmation,base+16004);
+  const d=report(undefined,base+16004).daily;
+  assert.equal(d.policyRevision,fresh.revision);
+  assert.equal(d.status,'waived');
+  assert.equal(d.limit,19);
+  assert.equal(view('shared withdraw',base+16004,'waiver','another-chat').preview,undefined);
+  const end=view('shared withdraw',base+16004,'waiver').preview;
+  await send(end.confirmation,base+16005);
+  await send(fresh.confirmation,base+16006);
+  const after=report(undefined,base+16006).daily;
+  assert.equal(after.status,'active');
+  assert.equal(after.limit,19);
+  assert.equal(after.policyRevision,end.revision);
+  assert.equal(after.used,4);
+});
+
+test('thread waiver survives recovery, continues metering and stops exactly at expiry',async t=>{
+  const {send,view,report,dir,active}=await prepared(t);
+  const until=base+60000;
+  const p=view('thread '+utc(until),base,'waiver').preview;
+  await send(p.confirmation,base+1);
+  assert.equal(doctor(dir,base+1,'another-chat').daily.status,'active');
+  fs.unlinkSync(path.join(dir,'shadow.sqlite'));
+  await observe(event,{dir,active,now:()=>base+20000,deliver:async()=>{},read:async()=>({
+    accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'pro',
+      primary:{windowDurationMins:10080,usedPercent:45,resetsAt:reset}}})});
+  const d=report(undefined,until-1).daily;
+  assert.equal(d.status,'waived');
+  assert.equal(d.used,19);
+  assert.equal(d.left,0);
+  assert.equal(report(undefined,until).daily.status,'limit-reached');
+  assert.equal(report(undefined,until).daily.used,19);
+  assert.equal(JSON.stringify(shareReport(report(undefined,until-1))).includes('waiv'),false);
+});
+
+test('shared waiver reaches workers once, preserves quota alerts and restores guidance after withdrawal',async t=>{
+  const {view,send,dir,active,report}=await prepared(t);
+  const text=x=>x.advice.join('\n');
+  const p=view('shared '+utc(base+60000),base,'waiver').preview;
+  assert.match(text(await send(p.confirmation,base+1)),/shared daily waiver active/);
+  assert.equal(report('dailyLimit=off',base+1).preview,undefined);
+  const worker={agent_id:'worker-thread'};
+  assert.match(text(await send('ordinary',base+2,worker)),/daily waiver active/);
+  assert.doesNotMatch(text(await send('ordinary',base+3,worker)),/daily waiver active/);
+  const low=(at,extra={})=>observe({...event,...extra},{dir,active,now:()=>base+at,deliver:async()=>{},
+    read:async()=>({accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'plus',
+      primary:{windowDurationMins:300,usedPercent:81,resetsAt:reset},
+      secondary:{windowDurationMins:10080,usedPercent:50,resetsAt:reset}}})});
+  const alert=text(await low(16000));
+  assert.match(alert,/5-hour/);
+  assert.doesNotMatch(alert,/daily waiver active|points left/);
+  const withdraw=view('shared withdraw',base+16000,'waiver').preview;
+  const result=text(await low(16001,{prompt:withdraw.confirmation}));
+  assert.match(result,/0 points left.*Honor existing user authorization/);
+  assert.equal(report(undefined,base+16001).daily.used,24);
+  assert.match(text(await low(16002,worker)),/0 points left/);
+  assert.doesNotMatch(text(await low(16003,worker)),/points left/);
+});
+
+test('an exhausted recipient is reminded once after waiver expiry even if previously warned',async t=>{
+  const {send,view,report}=await prepared(t);
+  await send(report('dailyLimit=4').preview.confirmation);
+  const p=view('thread '+utc(base+30000),base,'waiver').preview;
+  await send(p.confirmation,base+1);
+  assert.match((await send('other',base+2,{session_id:'other-thread'})).advice.join(),/0 points left/);
+  assert.doesNotMatch((await send('before',base+29999)).advice.join(),/points left/);
+  assert.match((await send('after',base+30000)).advice.join(),/0 points left.*Ask only if/);
+  assert.doesNotMatch((await send('again',base+30001)).advice.join(),/points left/);
+});

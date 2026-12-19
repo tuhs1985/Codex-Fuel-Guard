@@ -25,6 +25,11 @@
 - [x] 3.3 Integrate an opt-in synthetic warning into setup. Verify a single intended recipient, expiry, no extra model turn, unchanged real ledger and distinct output and receipt indications.
 - [x] 3.4 Add a local shareable report and privacy guide. Seed identifiers, secrets, paths, balances, grants and hostile error strings. Assert exact allowed fields only and no automatic submission.
 
+## 3a. 0.7.13 — Daily waiver precedence
+
+- [x] 3a.1 Add confirmed scoped daily waivers and withdrawal. Verify identity, expiry, replay, independent grants, restart and continued accounting.
+- [x] 3a.2 Honor existing authorization in notices and skills. Test recipient isolation, deduplication, restored guidance, report privacy and packaged first use.
+
 ## 4. 0.8.0 — Independent private beta
 
 - [ ] 4.1 Prepare a private tester kit with checksum, installation, hook review, setup, synthetic check, safe report and removal. Verify instructions from an empty profile and warn about independent device baselines.

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {validSessionId} from './core.mjs';
-import {daily,override,usable} from './allowance.mjs';
+import {daily,override,usable,waiverChange} from './allowance.mjs';
 import {configure,parseChanges,settings} from './settings.mjs';
 
 // The save grammar is limited to settings and reconciliation.
@@ -19,6 +19,9 @@ export function applyPolicy(record,options,now){
   if(options.operation==='configure'&&(record.failed||!record.day||!usable(record.state,now)||
      record.day.seen!==weekly.seenAt||Math.abs(record.day.reset-weekly.resetsAt)>60))
     throw Error('A fresh weekly reading with reset time is required. Run a prompt or tool with trusted hooks first.');
+  if(options.operation==='configure'&&Object.hasOwn(options.changes,'dailyLimit')&&
+     options.changes.dailyLimit!==settings(record.day).dailyLimit&&record.day.waivers?.some(w=>w.until>now))
+    throw Error('Withdraw active daily waivers before changing the daily limit');
   const result=options.operation==='configure'?
     configure(record,options,daily(record,record.state,now,options.issuer).date):override(record,options,now);
   record.day.policyRevision=(record.day.policyRevision??0)+1;
@@ -70,9 +73,12 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
     return {expiresAt,confirmation:'Fuel Guard test '+at+'-'+checksum([...context,testAt])};
   }
   const d=record.day;
-  if(!d||!/^[A-Za-z0-9=, ]+$/.test(body))throw Error('Current work day and valid settings required');
+  if(!d||!/^[A-Za-z0-9=,: -]+$/.test(body))throw Error('Current work day and valid settings required');
   let details;
-  if(kind==='override'){
+  if(kind==='waiver'){
+    details=waiverChange(record,id,body,now);
+    context.push(d.waivers);
+  }else if(kind==='override'){
     details=temporary(body,record,id,now);
     context.push(d.start,d.low,d.carry);
   }else if(kind==='save'){
@@ -89,17 +95,21 @@ export function confirmPolicy(record,active,event,now,trace){
   if(!active||event?.hook_event_name!=='UserPromptSubmit'||event.agent_id!=null||
      (event.thread_id!=null&&event.thread_id!==event.session_id)||event.permission_mode==='plan'||
      typeof event.prompt!=='string'||event.prompt.length>300)return;
-  const match=/^Fuel Guard (save|grant|revoke|test)(?: ([A-Za-z0-9=, ]+))? (\d{13})-([0-9a-f]{24})$/.exec(event.prompt);
+  const match=/^Fuel Guard (save|grant|revoke|waive|withdraw|test)(?: ([A-Za-z0-9=,: -]+))? (\d{13})-([0-9a-f]{24})$/.exec(event.prompt);
   if(!match)return;
   try{
     const [,action,body='',time]=match,at=Number(time),id=event.session_id;
     if(now<at||now-at>=300000)return false;
-    const kind=['grant','revoke'].includes(action)?'override':action;
+    const kind=['waive','withdraw'].includes(action)?'waiver':['grant','revoke'].includes(action)?'override':action;
     const expected=preview(record,active,id,body,now,at,kind,trace?.test?.at);
     if(expected.confirmation!==event.prompt)return false;
     if(kind==='test'){
       trace.test={at,source:active.id,version:active.version};
       return 'armed';
+    }
+    if(kind==='waiver'){
+      waiverChange(record,id,body,now,true);
+      return true;
     }
     const options=kind==='override'?temporaryOptions(body,record,id):optionsFor(body,record.day.date,id);
     applyPolicy(record,options,now);

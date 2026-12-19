@@ -36,6 +36,21 @@ Grants and revocations SHALL use a distinct visible confirmation bound to profil
 - **WHEN** the issuer confirms a revocation
 - **THEN** remove only that permission and retain consumption and unrelated grants
 
+### Requirement: Daily waiver precedence
+Fuel Guard SHALL respect existing applicable user authorization without requiring duplicate confirmation and SHALL preserve independent limits and actual usage.
+
+#### Scenario: Waived daily floor
+- **WHEN** an applicable confirmed waiver is active across a daily threshold
+- **THEN** announce its expiry once per recipient, continue counting usage, retain quota and credit warnings and avoid repeated approval requests
+
+#### Scenario: Resumed limit
+- **WHEN** authority expires, is withdrawn or cannot be verified
+- **THEN** stop applying it, retain separate grants and issue applicable daily guidance at the next eligible boundary, conditional on existing user authorization
+
+#### Scenario: Restricted confirmation
+- **WHEN** a worker, unrelated issuer or stale confirmation attempts to create or remove authority
+- **THEN** reject the change and preserve the current policy
+
 ### Requirement: Private verification
 Fuel Guard SHALL offer an optional synthetic test and an allowlisted, local, user-reviewed diagnostic report with no automatic submission.
 

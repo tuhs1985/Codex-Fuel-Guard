@@ -30,6 +30,12 @@ Offer a setup prompt and expose the four skills with a fallback when skill disco
 
 Reuse the targeted synthetic crossing at the next boundary. Ask the tester to confirm receipt. Generate a local report from enumerated fields only. Show it before sharing and let the tester copy it. A separate accounting handoff contains sensitive usage information and must never be included.
 
+### 0.7.13 · Daily waiver precedence
+
+A current user authorization already satisfies a daily-cap request. External authorizations stay with the user and their instructions. Never interpret arbitrary notes as executable policy. Without local evidence, make advice conditional on checking existing authorization. Preserve independent constraints.
+
+Use the exact main-chat confirmation mechanism for new thread or shared waivers and separate withdrawal. Bind account, profile, policy, scope, issuer and a UTC instant within the current ledger day. Keep waivers separate from numeric grants. Require fresh matching account evidence. Persist with the day and recovery copy. Continue measuring against the usual limit. Notify each applicable recipient once on activation and restore applicable guidance at the next boundary on expiry or revocation. Never transfer authority via a support report.
+
 ### 0.8.0 · Private beta
 
 Start with an independent Windows control, then Apple Silicon, then Linux. Test one device at a time with daily guidance off or a verified common floor until reconciliation is available. Give the tester one matching ZIP, its checksum, prerequisite list, trust steps, setup prompt, test prompt, removal steps and known limits. Avoid deliberate real quota depletion. Record a matrix per target with native desktop, CLI and simulation columns. Require a normal restart, second project, clean upgrade and rollback. Require explicit tester evidence for persistent mode when available. Keep unsupported cases visible. A blocker on one target does not establish failure on another.
