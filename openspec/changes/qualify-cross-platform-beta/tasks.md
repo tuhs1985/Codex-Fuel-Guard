@@ -1,0 +1,41 @@
+# Tasks
+
+## 1. 0.7.10 — Platform compatibility and restricted profiles
+
+- [ ] 1.1 Record the 0.7.9 control using unit, stress, first-use and package probes. Compare advisory output, ledger and recovery after restart against saved fixtures.
+- [ ] 1.2 Inventory desktop upload, command shell, hook payloads, executable locations and target architecture on Windows x64, macOS arm64 and the tester's Linux system. Publish a compatibility table marking unknowns.
+- [ ] 1.3 Separate launcher generation and discovery by target. Prove hooks and skills use the same profile and pass quoting, Unicode, executable permission, minimal PATH and decoy tests.
+- [ ] 1.4 Generate target picker ZIPs and retain both Windows formats. Verify extracted hashes, manifest identity, three callbacks, four skills and no unrelated files.
+- [ ] 1.5 Split first-use fixtures into portable cases and native access checks. Require a blocked tool write canary, successful hook write, working status and preview without global instructions, prior approvals or elevation.
+- [ ] 1.6 Verify missing registration evidence never triggers repeated escalation. Run SQLite WAL, contention, recovery, midnight, project isolation and timeout tests. Record pass counts and untested targets in the compatibility guide.
+
+## 2. 0.7.11 — Runtime distribution
+
+- [ ] 2.1 Verify documented host runtime access from hooks and skills on each target. Record supported entry points or explicit rejection of an undocumented dependency.
+- [ ] 2.2 Prototype one pinned runtime per eligible architecture. Check official provenance, redistribution terms, notices, patch owner, signature, upload acceptance, executable bits and platform launch policies in a release decision record.
+- [ ] 2.3 Implement qualified runtime selection. Exercise external Node absent, incompatible, corrupt bundle, blocked execution and project decoy fixtures. Require a clear prerequisite message when no option works.
+- [ ] 2.4 Measure cold hook completion against the three-second deadline and confirm SQLite support under concurrency. Verify an import and restart without system Node before labeling any build self-contained. Document the fallback for every other target.
+
+## 3. 0.7.12 — First use and diagnostics
+
+- [ ] 3.1 Implement guided setup and a one-prompt quick start. Rehearse new and returning profiles, incomplete skill discovery, weekly-only and dual windows, missing credits, optional daily pacing and cancellation without policy changes.
+- [ ] 3.2 Add distinct temporary grant and revocation previews. Verify exact main-chat consent, thread and shared scopes, local expiry, explicit floors, stale policy, wrong account, workers, replay and lost responses under restricted permissions.
+- [ ] 3.3 Integrate an opt-in synthetic warning into setup. Verify a single intended recipient, expiry, no extra model turn, unchanged real ledger and distinct output and receipt indications.
+- [ ] 3.4 Add a local shareable report and privacy guide. Seed identifiers, secrets, paths, balances, grants and hostile error strings. Assert exact allowed fields only and no automatic submission.
+
+## 4. 0.8.0 — Independent private beta
+
+- [ ] 4.1 Prepare a private tester kit with checksum, installation, hook review, setup, synthetic check, safe report and removal. Verify instructions from an empty profile and warn about independent device baselines.
+- [ ] 4.2 Collect independent Windows desktop evidence for all three hooks and four skills, settings save, second project, restart, update and rollback. Record permission prompts and preserve other plugins.
+- [ ] 4.3 Repeat the kit on Apple Silicon using a clean GUI launch. Record hardware, runtime, client, OS policy and hook timings. Withhold qualification for any unverified step.
+- [ ] 4.4 Repeat on the confirmed Linux target where native desktop is available. Separate desktop, CLI and simulated results and document any unavailable route.
+- [ ] 4.5 Exercise ordinary and persistent work on each eligible target. Simulate a silent 21% to 4% interval, verify one checkpoint notice, and record receipt, extension request and explicit user decision independently.
+- [ ] 4.6 Publish the private qualification matrix in the repository. Mark pass, blocked or untested by target and verify removal stops callbacks while retaining recoverable data. Keep public release separate.
+
+## 5. 0.8.1 — Cross-device reconciliation
+
+- [ ] 5.1 Define the versioned handoff format, account comparison and agreed calendar. Test fixtures with missing fresh account evidence, mixed buckets, future dates, incompatible policy, invalid ranges and oversized payloads.
+- [ ] 5.2 Implement opt-in export and read-only preview. Verify no identifiers, credentials, settings or grants transfer and label local estimates and last reconciliation time in status.
+- [ ] 5.3 Merge aligned periods conservatively. Test 80% to 74% with a 65% floor, overlapping declines to 72%, repeated imports in both orders, upward jitter, weekly reset across midnight and daylight saving changes.
+- [ ] 5.4 Add explicit confirmation, atomic save, recovery and replay handling. Simulate concurrent local spending, missing acknowledgement, interrupted writes and 0.7.9 migration with incomplete history. Verify no refunds, duplicate charges or grant transfer.
+- [ ] 5.5 Rehearse Windows to Mac to Linux and back with synthetic profiles. Confirm convergence, document unresolved gaps and test a paired rollback. Record native results separately and release only qualified combinations.
