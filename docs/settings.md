@@ -4,6 +4,8 @@ Use the plugin's setup action where available or open Fuel Guard Settings (fuel-
 
 Weekly and five-hour warning levels are remaining percentages of their own windows. The optional daily allowance is measured in weekly percentage points spent. A 15-point budget differs from a warning at 15% remaining. The credit interval does not change either allowance.
 
+An exhausted allowance retains its original weekly floor even if consumption continues. At a weekly reset, earlier spending remains in the daily total. Review the [private handoff guide](device-handoff.md) before comparing devices. Keep personal transfer records out of chat.
+
 ## Daily waivers
 
 An explicit applicable user waiver already authorizes spending within its scope. Check the current time, expiry, withdrawal and independent task limits. Do not require a second confirmation to continue. Fuel Guard cannot read chat history or private ledgers for you. Its ordinary floor notice accounts for that uncertainty.
@@ -38,7 +40,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.8.0\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.8.1\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

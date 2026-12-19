@@ -9,7 +9,8 @@ test('package allowlist rejects state, diagnostic receipts and unexpected code',
 test('package scanner rejects embedded user paths, credentials and session data',()=>{
   for(const value of ['C:/Users/fixture/demo','C:\\AI\\Projects\\fixture',
     'sk-'+'x'.repeat(24),'{"access_token":"test"}','{"session_id":"fixture"}',
-    'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee','-----BEGIN PRIVATE KEY-----'])
+    'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee','-----BEGIN PRIVATE KEY-----',
+    'FG1.'+'x'.repeat(140)+'.'+'z'.repeat(24),'same-account-1234567890000-'+'a'.repeat(24)])
     assert.throws(()=>inspect('README.md',Buffer.from(value)),/Sensitive/);
   assert.doesNotThrow(()=>inspect('README.md',Buffer.from('Use the current profile.')));
 });

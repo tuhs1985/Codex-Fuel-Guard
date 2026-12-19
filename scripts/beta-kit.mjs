@@ -44,7 +44,8 @@ export function buildKit(repo,name,version,archive){
     'Use only `'+file+'` for this test. If your platform does not match, stop.',
     prerequisites(name,file),'`'+sum+'`',doc('beta-checklist')].join('\n\n');
   const entries=new Map([[file,data],[file+'.sha256',Buffer.from(check)],
-    ['START-HERE.md',Buffer.from(text)],['EVIDENCE.md',Buffer.from(doc('beta-evidence'))]]);
+    ['START-HERE.md',Buffer.from(text)],['EVIDENCE.md',Buffer.from(doc('beta-evidence'))],
+    ['PRIVATE-HANDOFF.md',Buffer.from(doc('device-handoff'))]]);
   let dir=repo;
   for(const part of ['dist','private-'+version,name]){
     dir=path.join(dir,part);

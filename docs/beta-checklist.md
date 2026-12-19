@@ -23,6 +23,10 @@ Review the **Fuel Guard test gap** line and submit it alone within five minutes.
 - Quit the desktop app completely when safe, launch it normally and check again. Record which hooks ran automatically. A previous session start can age out.
 - If the app offers persistent mode, repeat the gap check in a fresh chat in that mode. Record the selected mode separately. If unavailable, mark it untested. Observe any request to extend or pause separately from your actual decision. A request grants nothing.
 
+## Optional handoff between your own devices
+
+Skip this during the single-device installation check. See **PRIVATE-HANDOFF.md** only after independently verifying a common daily policy and initial ledger. Never exchange accounts, include handoffs in chat or submit them with the support report. Cross-device operation remains experimental.
+
 ## Private feedback
 
 > Ask Fuel Doctor for only the local shareable support report. Do not include raw diagnostics or submit anything.

@@ -41,10 +41,12 @@ export function restoreDay(dir,record){
 
 // Flush and replace before committing SQLite. A crash between the two
 // commits leaves a detectable disagreement rather than a silent refund.
-export function checkpointDay(dir,record){
+export function checkpointDay(dir,record,stage){
   const day=record.day;
   if(!day)return;
   const hash=accountingDigest(day);
+  // A failed SQL statement must leave the recovery copy untouched.
+  if(stage)stage({...record,recoveryDigest:hash});
   if(hash===record.recoveryDigest)return;
   const target=file(dir),temp=target+'.'+randomUUID();
   try{

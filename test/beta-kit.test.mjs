@@ -11,7 +11,7 @@ function fixture(t,name){
   const repo=fs.mkdtempSync(path.join(os.tmpdir(),'kit-fixture-'));
   t.after(()=>fs.rmSync(repo,{recursive:true,force:true,maxRetries:3}));
   fs.mkdirSync(path.join(repo,'docs'));
-  for(const file of ['beta-checklist','beta-evidence'])
+  for(const file of ['beta-checklist','beta-evidence','device-handoff'])
     fs.writeFileSync(path.join(repo,'docs',file+'.md'),file);
   const version='0.8.0',file=pickerName(version,name),archive=path.join(repo,file);
   fs.writeFileSync(archive,'fixture');
@@ -23,7 +23,7 @@ function fixture(t,name){
 for(const [name,target] of Object.entries(targets))test(name+' private kit is deterministic and excludes other artifacts',t=>{
   const {build,file,digest}=fixture(t,name),dir=build();
   assert.equal(build(),dir);
-  assert.deepEqual(fs.readdirSync(dir).sort(),[file,file+'.sha256','START-HERE.md','EVIDENCE.md'].sort());
+  assert.deepEqual(fs.readdirSync(dir).sort(),[file,file+'.sha256','START-HERE.md','EVIDENCE.md','PRIVATE-HANDOFF.md'].sort());
   const start=fs.readFileSync(path.join(dir,'START-HERE.md'),'utf8');
   assert.ok(start.includes(file)&&start.includes(digest)&&start.includes(target.label));
   assert.match(start,/Node\.js 24/);

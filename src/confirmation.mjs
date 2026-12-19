@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {validSessionId} from './core.mjs';
-import {daily,override,usable,waiverChange} from './allowance.mjs';
+import {daily,override,usable,waiverChange,weeklyFloor} from './allowance.mjs';
 import {configure,parseChanges,settings} from './settings.mjs';
 
 // The save grammar is limited to settings and reconciliation.
@@ -55,7 +55,7 @@ function temporary(body,record,id,now){
   return {action:revoke?'revoke':'grant',scope,day:d.date,timeZone:d.timeZone,
     ends:'local day rollover',revision:trial.day.policyRevision,
     before:view(daily(record,record.state,now,id),prior?.limit??null),after:view(result,entry.limit),
-    scopeFloor:revoke?null:Math.max(0,d.low-Math.max(0,entry.limit-result.used))};
+    scopeFloor:revoke?null:weeklyFloor(d.low,result.used,entry.limit)};
 }
 
 // A freshness and routing check only. The trusted prompt carries user consent.

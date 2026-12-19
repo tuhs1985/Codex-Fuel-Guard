@@ -1,6 +1,6 @@
 {
   "name": "codex-fuel-guard",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -11,6 +11,7 @@
     "test": "node --test test/*.test.mjs",
     "test:first-use": "node --test scripts/first-use.mjs",
     "test:stress": "node --test test/stress/*.mjs",
+    "test:handoff": "node scripts/stress-handoff.mjs",
     "prototype:runtimes": "node scripts/prototype-runtimes.mjs",
     "package:all": "node scripts/package-all.mjs",
     "package": "node scripts/package.mjs --advisories",

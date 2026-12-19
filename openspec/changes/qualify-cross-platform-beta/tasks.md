@@ -43,8 +43,10 @@
 
 ## 5. 0.8.1 — Cross-device reconciliation
 
-- [ ] 5.1 Define the versioned handoff format, account comparison and agreed calendar. Test fixtures with missing fresh account evidence, mixed buckets, future dates, incompatible policy, invalid ranges and oversized payloads.
-- [ ] 5.2 Implement opt-in export and read-only preview. Verify no identifiers, credentials, settings or grants transfer and label local estimates and last reconciliation time in status.
-- [ ] 5.3 Merge aligned periods conservatively. Test 80% to 74% with a 65% floor, overlapping declines to 72%, repeated imports in both orders, upward jitter, weekly reset across midnight and daylight saving changes.
-- [ ] 5.4 Add explicit confirmation, atomic save, recovery and replay handling. Simulate concurrent local spending, missing acknowledgement, interrupted writes and 0.7.9 migration with incomplete history. Verify no refunds, duplicate charges or grant transfer.
-- [ ] 5.5 Rehearse Windows to Mac to Linux and back with synthetic profiles. Confirm convergence, document unresolved gaps and test a paired rollback. Record native results separately and release only qualified combinations.
+- [x] 5.1 Define the versioned handoff format, account comparison and agreed calendar. Test fixtures with missing fresh account evidence, mixed buckets, future dates, incompatible policy, invalid ranges and oversized payloads.
+- [x] 5.2 Implement opt-in export and read-only preview. Verify no identifiers, credentials, settings or grants transfer and label local estimates and last reconciliation time in status.
+- [x] 5.3 Merge aligned periods conservatively. Test 80% to 74% with a 65% floor, overlapping declines to 72%, repeated imports in both orders, upward jitter, weekly reset across midnight and daylight saving changes.
+- [x] 5.4 Add explicit confirmation, atomic save, recovery and replay handling. Simulate concurrent local spending, missing acknowledgement, interrupted writes and 0.7.9 migration with incomplete history. Verify no refunds, duplicate charges or grant transfer.
+- [x] 5.5 Rehearse Windows to Mac to Linux and back with synthetic profiles. Confirm convergence, document unresolved gaps and test a paired rollback. Record native results separately and release only qualified combinations.
+
+**0.8.1 evidence** — [Validation, limits and package hashes](../../../docs/validation-0.8.1.md) and [private protocol](../../../docs/device-handoff.md). The Windows, Mac and Linux round trip used synthetic profiles. Independent desktop testing and runtime distribution remain open under 2.2 and 4.2–4.5.

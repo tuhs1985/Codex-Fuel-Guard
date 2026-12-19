@@ -68,6 +68,15 @@ export function configuration(value = {}) {
   c.thresholds = [...c.thresholds].sort((a, b) => b - a);
   return c;
 }
+// Older snapshots can omit a limit ID. Their historical local fallback
+// cannot establish an unambiguous cross-device bucket.
+export function explicitCodexBucket(raw) {
+  const map=raw?.rateLimitsByLimitId;
+  if(map&&Object.keys(map).length)
+    return !Array.isArray(map)&&Object.hasOwn(map,'codex')&&!!map.codex&&
+      (map.codex.limitId==null||map.codex.limitId==='codex');
+  return raw?.rateLimits?.limitId==='codex';
+}
 export function parseSnapshot(raw) {
   if (!raw || typeof raw !== "object") throw Error("Missing rate-limit state");
   const map = raw.rateLimitsByLimitId;

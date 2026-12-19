@@ -1,5 +1,7 @@
 # Check monitoring without spending quota
 
+For 0.8.1 check daily.accounting separately from reader health. A healthy local reader can still have provisional cross-device history. Incomplete account or weekly evidence, a changed base policy or an old ledger without periods can prevent a [private handoff](device-handoff.md). A recovery conflict withholds the daily balance. Preserve both files and use independently verified history.
+
 Check runtime.source and runtime.version before troubleshooting. With an external picker, install compatible Node.js 24 with SQLite at a documented platform location. With a private lab picker, missing or modified runtime files, execution restrictions and integrity failures require replacing the artifact or choosing the ordinary picker. Never change system protections to make a lab build run.
 
 The installed skills are fuel-status, fuel-doctor, fuel-configure and fuel-override. Invoke them from the skill picker. Configuration and temporary extensions require explicit requests. Review executable hook commands separately in Settings → Hooks. Trust the intended installation only.

@@ -12,6 +12,10 @@ Before the first observation, CLI diagnostics can briefly create a random empty 
 
 Status omits other users' grant logs. Full doctor output can reveal local identifiers. Redact it before sharing. Keep backups private. To remove the plugin, follow the removal guide and stop all writers before deleting only its own data directory and any private backups you control. Deleting the data loses recovery evidence. Maintain an independent record of active limits and authorizations.
 
+## Optional device handoff
+
+Only an explicit local terminal command exports a private FG1 line. The encoded record is readable and includes percentages, daily period times, time zone and a day-specific account and policy comparison value. It is sensitive. Treat it like a private spending record. Never send it to a model, paste it into support messages or save it in a project. Each transfer operation checks a fresh rate-limit response through the local Codex client. The handoff itself stays local unless you carry it elsewhere. The destination stores merged minima and reconciliation metadata. No raw transfer line is retained by the plugin.
+
 ## Sharing diagnostics
 
 Ask Fuel Doctor for a local support report or run `report --profile` from the installed launcher. Review the JSON yourself before copying it. No automatic submission occurs. Only platform, architecture, versions, runtime class, health categories, hook evidence and synthetic output status are included. Receipt remains unverified until confirmed separately. Unknown fields are omitted or classified as unknown. Never attach raw status, setup, doctor, confirmations, grant logs, receipt codes, private backups or accounting handoffs. Grant and revoke prompts are visible in chat. The guided test stores a recipient timestamp and source in SQLite plus a short-lived claim with hashed receipt evidence.

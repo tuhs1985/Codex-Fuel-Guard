@@ -6,7 +6,7 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {fixtureId,fixtureReading,rehearseKit,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
+import {fixtureId,fixtureReading,rehearseKit,rehearseTransfer,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
 
 assert.ok(['darwin','linux'].includes(process.platform)&&process.getuid()!==0);
 const [, ,source,cli]=process.argv;
@@ -84,6 +84,7 @@ try{
     call:(cmd,...args)=>runKit([cmd,'--profile',...args]),
     invoke:(hook_event_name,prompt='',session_id=fixtureId)=>runKit(['--advisories'],
       JSON.stringify({hook_event_name,session_id,prompt}),{PLUGIN_DATA:other})});
+  await rehearseTransfer(lab,root,env);
   const saved=['shadow.sqlite','daily-recovery.json'].map(f=>hash(path.join(data,f)));
   run(cli,['plugin','remove',name+'@'+market]);
   run(cli,['plugin','marketplace','remove',market]);

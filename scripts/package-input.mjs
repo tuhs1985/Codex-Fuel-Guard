@@ -4,7 +4,7 @@ import {audit} from './audit.mjs';
 
 export function packageInput(repo,root,options){
   for(const file of ['README.md','PRIVACY.md','NOTICES.md','docs/diagnostics.md',
-    'docs/distribution.md','docs/settings.md','docs/compatibility.md']){
+    'docs/distribution.md','docs/settings.md','docs/compatibility.md','docs/device-handoff.md']){
     fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
     fs.copyFileSync(path.join(repo,file),path.join(root,file));
   }

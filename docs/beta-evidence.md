@@ -43,3 +43,17 @@ Distinguish the mode selected by the tester from mode evidence in the runtime. M
 | Unrelated project quiet | | |
 
 The simulated crossing is test-only. No real grant is needed. The optional local support JSON is separate. Never include databases, handoff records or raw diagnostics.
+
+## Optional device handoff · 0.8.1 only
+
+Skip unless both installations have already passed the single-device checks, belong to you and have compatible verified accounting. Use the separate private guide. Record only pass, blocked, failed or untested. Keep handoff codes, timestamps, policy values and usage private.
+
+| Step | Result |
+|---|---|
+| Fresh matching account evidence available on both targets | |
+| Local terminal input hidden and cancel leaves values intact | |
+| Read-only preview matches independent evidence | |
+| Explicit save and readback after restart agree | |
+| Same handoff recognized without a second charge | |
+| Separate settings and authorizations preserved | |
+| Return transfer converges, unrelated project unchanged | |

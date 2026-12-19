@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {fixtureId,fixtureReading,rehearseKit,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
+import {fixtureId,fixtureReading,rehearseKit,rehearseTransfer,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {audit} from './audit.mjs';
@@ -380,15 +380,21 @@ test('private picker kit in a fresh Windows profile, prompts and synthetic gap t
     }});
 });
 
+test('packaged private handoff through local CLI and isolated profiles',async()=>{
+  await rehearseTransfer(lab,path.dirname(entry),env);
+});
 test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   const git=process.env.PATH.split(';').find(d=>path.isAbsolute(d)&&fs.existsSync(path.join(d,'git.exe')));
   assert.ok(git,'Git for Windows required');
   const result=run(process.execPath,['scripts/probe-upgrade.mjs',entry],{cwd:repo,extra:{
     PATH:cleanPath+';'+git,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:join('empty.gitconfig')}});
   assert.match(result,/re-upgrade passed/);
+  const legacy=run(process.execPath,['scripts/probe-device-upgrade.mjs',entry],{cwd:repo,extra:{
+    PATH:cleanPath+';'+git,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:join('empty.gitconfig')}});
+  assert.match(legacy,/PASS 0.7.9/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.13';
+  const prior='0.8.0';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -398,9 +404,11 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const extra={CODEX_HOME:sandbox,PLUGIN_DATA:dir};
   fs.mkdirSync(sandbox,{recursive:true});
   const install=(archive,v,first=false)=>{
-    ps('Expand-Archive -Force -LiteralPath $env:ZIP -DestinationPath $env:DEST',
+    // Never overlay a downgrade onto files added by a later release.
+    if(fs.existsSync(catalog))fs.renameSync(catalog,path.join(fs.mkdtempSync(path.join(base,'prior-')),'catalog'));
+    ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog);
+    audit(catalog,{legacy080:v==='0.8.0'});
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);

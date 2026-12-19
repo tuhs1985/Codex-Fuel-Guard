@@ -19,7 +19,7 @@ import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
 import {shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
 import {settings,parseChanges} from './settings.mjs';
-import {Guard,hookIdentity} from './core.mjs';
+import {Guard,hookIdentity,explicitCodexBucket} from './core.mjs';
 import {AppServer} from './protocol.mjs';
 import {discoverCodex} from './discovery.mjs';
 import {detectPlan,track,daily,dailyWarning,quotaAdvice,localDay} from './allowance.mjs';
@@ -274,6 +274,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         const observed=now();
         if(observed<=guard.state.lastSample)throw Error('clock-regression');
         guard.update(raw,observed);
+        record.bucketObserved=explicitCodexBucket(raw);
         record.accountObserved=typeof raw.accountId==='string'&&!!raw.accountId.trim();
         record.plan=detectPlan(raw);
         record.failed=false;
@@ -406,23 +407,82 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
   }finally{db?.close();}
 }
 
-export function changeAllowance(dir,options,now=Date.now()){
+// Reuse the existing policy transaction. Preview and export use a stable private
+// copy so even SQLite WAL sidecars are never created in the source directory.
+function dayRecord(db,dir){
+  const row=db.prepare('SELECT body FROM cache WHERE id=1').get();
+  if(!row)throw Error('A fresh weekly reading with reset time is required.');
+  const record=JSON.parse(row.body);
+  restoreDay(dir,record);
+  return record;
+}
+
+function writeDay(dir,update){
   const setup='A fresh weekly reading with reset time is required. Run a prompt or tool with trusted hooks first.';
   if(!fs.existsSync(database(dir)))throw Error(setup);
   const db=new DatabaseSync(database(dir));
   try{
     db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
     if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='cache'").get())throw Error(setup);
-    const row=db.prepare('SELECT body FROM cache WHERE id=1').get();
-    if(!row)throw Error(setup);
-    const record=JSON.parse(row.body);
-    restoreDay(dir,record);
-    const result=applyPolicy(record,options,now);
-    checkpointDay(dir,record);
-    db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(record));
+    const record=dayRecord(db,dir);
+    const result=update(record);
+    checkpointDay(dir,record,staged=>{
+      const saved=db.prepare('UPDATE cache SET body=? WHERE id=1').run(JSON.stringify(staged));
+      if(saved.changes!==1)throw Error('Policy write failed');
+    });
     db.exec('COMMIT');
     return result;
   }finally{db.close();}
+}
+
+export function changeAllowance(dir,options,now=Date.now()){
+  return writeDay(dir,record=>applyPolicy(record,options,now));
+}
+
+export async function deviceHandoff(active,command,code,confirmation,{read=snapshot,now=Date.now}={}){
+  const {HandoffError,decodeHandoff,freshEvidence,exportHandoff,previewHandoff,applyHandoff}=await import('./handoff.mjs');
+  if(!active?.id||!active.version||!path.isAbsolute(active.data)||
+     !['handoff-export','handoff-preview','handoff-apply'].includes(command))
+    throw new HandoffError('Select the installed profile and a supported handoff operation.');
+  if(command!=='handoff-export')decodeHandoff(code,now());
+  if(command==='handoff-apply'&&!confirmation)throw new HandoffError('Review and confirm the preview first.');
+  let raw;
+  try{raw=await refresh(read,performance.now()+2200);}
+  catch{throw new HandoffError('Current Codex quota unavailable. Verify sign-in and the CLI.');}
+  const fresh=freshEvidence(raw,now());
+  const perform=record=>{
+    if(!record.recoveryDigest||record.recovered)
+      throw new HandoffError('Verify recovery and run a normal hook before transfer.');
+    if(command==='handoff-export')return exportHandoff(record,fresh,now());
+    if(command==='handoff-preview')return previewHandoff(record,active,fresh,code,now());
+    return applyHandoff(record,active,fresh,code,confirmation,now());
+  };
+  try{
+    if(command==='handoff-apply')return writeDay(active.data,perform);
+    return readSnapshot(active.data,tmp=>{
+      const db=new DatabaseSync(database(tmp),{readOnly:true});
+      try{return perform(dayRecord(db,tmp));}finally{db.close();}
+    });
+  }catch(e){
+    if(e instanceof HandoffError)throw e;
+    throw new HandoffError('Cannot verify storage or commit. Preserve both files and check status before retrying.');
+  }
+}
+
+async function transferCommand(active,command,args){
+  const {HandoffError,readCode}=await import('./handoff.mjs');
+  try{
+    if(!active||!(command==='handoff-apply'?args.length===1&&args[0].startsWith('--confirm='):args.length===0))
+      throw new HandoffError('Use the installed --profile. Only handoff-apply requires --confirm=VALUE.');
+    if(command==='handoff-export')console.error('Sensitive handoff. Keep private and out of chat.');
+    const code=command==='handoff-export'?undefined:await readCode(process.stdin,()=>
+      console.error('Paste the private FG1 line and press Enter. Input hidden. Ctrl+C cancels.'));
+    const result=await deviceHandoff(active,command,code,args[0]?.slice(10));
+    console.log(typeof result==='string'?result:JSON.stringify(result,null,2));
+  }catch(e){
+    console.error(e instanceof HandoffError?e.message:'Transfer unavailable. Check status privately.');
+    process.exitCode=1;
+  }
 }
 
 // Windows access checks can miss ACL denials. Only probe an existing, unused
@@ -504,6 +564,13 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       receipt:'unverified'};
     const allowance=daily(record,state,now,id);
     if(record.day?.date===allowance.date){
+      const day=record.day,h=day.handoff;
+      const uncertain=day.unverified||day.identityGap!==false||!Array.isArray(day.closed)||
+        !record.accountObserved||!record.bucketObserved||day.accountConflict||allowance.left===null||
+        (h&&h.baseLimit!==settings(day).dailyLimit);
+      allowance.accounting={scope:uncertain?'provisional':h?'reconciled-snapshot':'device-local',
+        lastReconciledAt:h?.appliedAt??null,sourceObservedAt:h?.sourceAt??null,
+        additionalUsed:h&&allowance.left!==null?Math.max(0,allowance.used-h.used):null};
       allowance.policyRevision=record.day.policyRevision??0;
       for(const scope of ['thread','shared']){
         const row=record.day.overrides?.findLast?.(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
@@ -535,7 +602,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     if(process.argv[3]==='--profile')process.argv[3]=active.data;
   }
   const command=process.argv[2];
-  if(['preview','preview-override','preview-waiver','preview-test'].includes(command)){
+  if(['handoff-export','handoff-preview','handoff-apply'].includes(command)){
+    await transferCommand(byProfile?active:null,command,process.argv.slice(4));
+  }else if(['preview','preview-override','preview-waiver','preview-test'].includes(command)){
     if(!active||!byProfile){
       console.error('Use preview --profile with the installed plugin.');
       process.exit(1);

@@ -3,10 +3,10 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 
 const plugin='plugins/fuel-guard-preview/';
-const modules=['plugin','confirmation','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
+const modules=['plugin','confirmation','handoff','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
 const approved=new Set([
   '.agents/plugins/marketplace.json','README.md','PRIVACY.md','NOTICES.md',
-  ...['settings','diagnostics','compatibility','distribution'].map(x=>'docs/'+x+'.md'),
+  ...['settings','diagnostics','compatibility','distribution','device-handoff'].map(x=>'docs/'+x+'.md'),
   ...['LICENSE','.codex-plugin/plugin.json','hooks/hooks.json','assets/logo.png','assets/icon.png',
     ...modules.map(x=>x+'.mjs'),
     ...['configure','doctor','override','status'].flatMap(x=>['SKILL.md','agents/openai.yaml'].map(f=>'skills/fuel-'+x+'/'+f))
@@ -51,6 +51,7 @@ export function inspect(name,data,{legacy076=false,unix=false}={}){
     /[a-z]:[\\/](?:users|ai|project|program files)[\\/]/i,
     /\b(?:sk-[\w-]{16,}|gh[pousr]_[\w]{20,}|github_pat_\w+|Bearer\s+[A-Za-z0-9._-]{20,})/i,
     /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+    /FG1\.[\w-]{16,}\.[\w-]{24}/,/same-account-\d{13}-[\w-]{24}/,
     /\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/i,
     /"(?:(?:access|refresh)_token|issuedAt|recipient|ipc-token|session_id)"\s*:\s*"[^"]+"/i,
     /\b[0-9a-f]{64}\b/i,/\x00/
@@ -85,6 +86,12 @@ export function audit(dir,options){
   }
   for(const file of approved){
     if(options?.legacy076&&file===plugin+'LICENSE')continue;
+    if((file===plugin+'handoff.mjs'||file==='docs/device-handoff.md')&&(options?.legacy076||options?.legacy080)){
+      const manifest=JSON.parse(fs.readFileSync(path.join(dir,plugin,'.codex-plugin/plugin.json')));
+      if(manifest.version!==(options.legacy076?'0.7.6':'0.8.0')||hashes.has(file))
+        throw Error('Unexpected rollback package');
+      continue;
+    }
     if(!hashes.has(file))throw Error('Missing package member '+file);
   }
   if(options?.unix&&!hashes.has(plugin+'launch.sh'))throw Error('Missing Unix launcher');

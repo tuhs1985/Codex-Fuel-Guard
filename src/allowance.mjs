@@ -6,7 +6,7 @@ import {settings} from './settings.mjs';
 // warning checks while allowing a new process or explicit TZ change to rebind.
 let cachedZone,envZone;
 const calendars=new Map();
-function localZone(){
+export function localZone(){
   if(!cachedZone||envZone!==process.env.TZ){
     envZone=process.env.TZ;
     cachedZone=new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -29,6 +29,7 @@ function period(record,now){
   }
   return {date:localDay(now,zone),timeZone:zone};
 }
+export const maxPeriods=8;
 const weekly=state=>state.windows['codex:10080'];
 const point=n=>Number.isInteger(n)&&n>=0&&n<=100;
 
@@ -66,14 +67,22 @@ export function track(record,state,now,work){
   if(!d||d.date!==date){
     if(!work)return;
     record.day={date,timeZone,...(d?.unverified&&d.settings?.dailyLimit===null&&!d.confirmedOff?{unverified:true}:{}),...(d?.settings?{settings:d.settings}:{}),account:state.account,baseline:w.remaining,reset:w.resetsAt,
-      start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{}};
+      start:w.remaining,low:w.remaining,carry:0,seen:w.seenAt,overrides:[],notified:{},
+      openedAt:w.seenAt,closed:[],identityGap:!record.accountObserved||!record.bucketObserved};
     return;
   }
   d.account??=state.account;
   if(d.accountConflict||w.seenAt<=d.seen)return;
+  if(!record.accountObserved||!record.bucketObserved)d.identityGap=true;
   if(Math.abs(w.resetsAt-d.reset)>60){
     // Never grant a new allowance on a premature reset-id jump.
     if(w.resetsAt<d.reset||w.seenAt<d.reset*1000)return;
+    // Legacy ledgers with only a scalar carry cannot establish reset history.
+    // Never reconstruct them or let the portable record grow without bound.
+    if(Array.isArray(d.closed)){
+      if(d.closed.length>=maxPeriods-1)delete d.closed;
+      else d.closed.push({reset:d.reset,start:d.start,low:d.low});
+    }
     d.carry+=d.start-d.low;
     d.start=d.low=100;
     d.reset=w.resetsAt;
@@ -81,6 +90,10 @@ export function track(record,state,now,work){
   d.low=Math.min(d.low,w.remaining);
   d.seen=w.seenAt;
 }
+
+// A zero remaining budget must not move the original stop point down
+// with every subsequent sample. Carry may exhaust a new week on entry.
+export const weeklyFloor=(low,used,limit)=>Math.max(0,Math.min(100,low+used-limit));
 
 // A waiver suspends daily pacing only. The numeric budget and usage remain visible.
 function applicableWaivers(record,state,now,id){
@@ -142,7 +155,7 @@ export function daily(record,state,now,id){
   const waivers=valid?applicableWaivers(record,state,now,id).map(({scope,until})=>({scope,until})):[];
   return {date,timeZone,...(waivers.length?{waivers}:{}),status:!valid?'unknown':waivers.length?'waived':left===0?'limit-reached':'active',
     baseline:d.baseline,low:d.low,reset:d.reset,used,limit,left,
-    floor:valid?Math.max(0,d.low-left):null,
+    floor:valid?weeklyFloor(d.low,used,limit):null,
     overrides:d.overrides,reconciled:d.reconciled,revision:Math.max(shared?.revision??0,thread?.revision??0)};
 }
 
@@ -164,7 +177,7 @@ export function override(record,options,now){
     const {baseline,used,reset}=options,d=record.day;
     if(!point(baseline)||!Number.isSafeInteger(used)||used<current.used||used>200||used<baseline-d.low||
       !Number.isSafeInteger(reset)||Math.abs(reset-d.reset)>60||
-      (d.reconciled&&baseline!==d.baseline))throw Error('Inconsistent ledger, reset mismatch or refund');
+      ((d.reconciled||d.handoff)&&baseline!==d.baseline))throw Error('Inconsistent ledger, reset mismatch or refund');
     // A restored snapshot can predate a downward crossing followed by
     // upward jitter. Preserve the verified minimum for this reset period.
     const low=options.low??d.low;
