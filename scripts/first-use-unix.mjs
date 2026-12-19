@@ -6,7 +6,7 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {fixtureId,fixtureReading,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
+import {fixtureId,fixtureReading,rehearseKit,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
 
 assert.ok(['darwin','linux'].includes(process.platform)&&process.getuid()!==0);
 const [, ,source,cli]=process.argv;
@@ -75,5 +75,26 @@ try{
   assert.deepEqual(r.settings.weeklyThresholds,[35,15,5]);
   assert.equal(r.recovery,'backed-up');
   for(const h of hooks)assert.ok(r.observation.hookRuns[h.eventName]);
-  console.log('PASS registration, restricted read, preview, advisory handlers, save and recovery');
+  // Replay the tester instructions through a new cache with no global instructions.
+  const fresh=path.join(lab,'clean kit','.codex'),other=path.join(fresh,'plugins','data',name+'-'+market);
+  const plugin=path.join(fresh,'plugins','cache',market,name,path.basename(root));
+  fs.cpSync(root,plugin,{recursive:true});
+  const runKit=(args,input,extra)=>run('/bin/sh',[path.join(plugin,'launch.sh'),...args],input,{CODEX_HOME:fresh,...extra});
+  await rehearseKit({observe,data:other,
+    call:(cmd,...args)=>runKit([cmd,'--profile',...args]),
+    invoke:(hook_event_name,prompt='',session_id=fixtureId)=>runKit(['--advisories'],
+      JSON.stringify({hook_event_name,session_id,prompt}),{PLUGIN_DATA:other})});
+  const saved=['shadow.sqlite','daily-recovery.json'].map(f=>hash(path.join(data,f)));
+  run(cli,['plugin','remove',name+'@'+market]);
+  run(cli,['plugin','marketplace','remove',market]);
+  assert.ok(!fs.existsSync(entry));
+  const clean=new AppServer({executable,codexHome:home});
+  try{
+    await clean.connect();
+    const cwds=[project],own=x=>x.pluginId===name+'@'+market;
+    assert.equal((await clean.rpc('hooks/list',{cwds})).data[0].hooks.filter(own).length,0);
+    assert.equal((await clean.rpc('skills/list',{cwds,forceReload:true})).data[0].skills.filter(own).length,0);
+  }finally{clean.close();}
+  assert.deepEqual(['shadow.sqlite','daily-recovery.json'].map(f=>hash(path.join(data,f))),saved);
+  console.log('PASS registration, restricted read, preview, advisory handlers, save, gap, recovery and removal');
 }finally{fs.rmSync(lab,{recursive:true,force:true});}

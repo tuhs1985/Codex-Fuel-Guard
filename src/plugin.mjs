@@ -83,15 +83,20 @@ export function takeTest(event,dir,now=Date.now()){
   return crossing(dir,id,nonce,now,file);
 }
 
-function crossing(dir,id,nonce,now,file){
+function crossing(dir,id,nonce,now,file,gap=false){
   const target=fingerprint(id);
   const sim=new Guard();
-  sim.attach(id,'simulation');
-  for(const usedPercent of [79,80]){
-    sim.update({rateLimits:{limitId:'codex',primary:{usedPercent,windowDurationMins:300}}},now+usedPercent);
-  }
-  const [warning]=sim.pending(id,now+80);
-  if(warning?.threshold!==20)return;
+  // Advance only the isolated guard's clock. Never sleep in a live hook.
+  const start=1,end=gap?120001:2;
+  sim.attach(id,'simulation','hook',null,start);
+  const sample=(usedPercent,at)=>sim.update({rateLimits:{limitId:'codex',
+    primary:{usedPercent,windowDurationMins:300}}},at);
+  sample(79,start);
+  sample(gap?96:80,end);
+  const warnings=sim.pending(id,end);
+  if(warnings.length!==1||warnings[0].threshold!==(gap?5:20))return;
+  const result=gap?'21% to 4% remaining after a simulated gap. One checkpoint advisory at 5%.':
+    '21% to 20% remaining.';
   const code=randomBytes(8).toString('hex');
   const receipt={target,issuedAt:now,digest:createHash('sha256').update(code).digest('hex')};
   // Concurrent hooks can see the same request. Only one may claim its nonce.
@@ -100,7 +105,7 @@ function crossing(dir,id,nonce,now,file){
   catch(e){if(e.code==='EEXIST')return;throw e;}
   if(file)fs.writeFileSync(file,JSON.stringify(receipt));
   return {hookSpecificOutput:{hookEventName:'PostToolUse',
-    additionalContext:'[FUEL GUARD PREVIEW] SYNTHETIC 5-hour allowance 21% to '+warning.threshold+'% remaining. Test only. Real quota unchanged. No action required. Delivery receipt '+code}};
+    additionalContext:'[FUEL GUARD PREVIEW] SYNTHETIC 5-hour allowance '+result+' Test only. Real quota unchanged. No action required. Delivery receipt '+code}};
 }
 
 function failure(dir,reason,start){
@@ -359,7 +364,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         // Claim before output so a failed SQLite commit cannot replay the test.
         const nonce=createHash('sha256').update(JSON.stringify([id,test.at,source,version])).digest('hex').slice(0,32);
         try{
-          const message=crossing(dir,id,nonce,t);
+          const message=crossing(dir,id,nonce,t,undefined,test.scenario==='gap');
           if(message)advice.push(message.hookSpecificOutput.additionalContext);
           test.output=message?'written':'uncertain';
         }catch{test.output='uncertain';}
@@ -495,7 +500,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       catch(e){result.previewError=e.message;}
     }
     const test=seen?.test;
-    result.deliveryTest={output:!test?'none':test.output??(now<test.at||now-test.at>=300000?'expired':'armed'),
+    result.deliveryTest={...(test?.scenario==='gap'?{scenario:'gap'}:{}),output:!test?'none':test.output??(now<test.at||now-test.at>=300000?'expired':'armed'),
       receipt:'unverified'};
     const allowance=daily(record,state,now,id);
     if(record.day?.date===allowance.date){

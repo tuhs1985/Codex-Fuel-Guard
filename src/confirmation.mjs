@@ -68,9 +68,9 @@ export function preview(record,active,id,body,now,at=now,kind='save',testAt){
     throw Error('Current profile and main thread required');
   const context=[active.id,active.version,active.data,id,kind,body,at];
   const expiresAt=at+300000;
-  if(kind==='test'&&body===''){
+  if(kind==='test'&&['','gap'].includes(body)){
     if(testAt&&now-testAt<300000)throw Error('Check the existing test before requesting another');
-    return {expiresAt,confirmation:'Fuel Guard test '+at+'-'+checksum([...context,testAt])};
+    return {expiresAt,confirmation:'Fuel Guard test '+(body?body+' ':'')+at+'-'+checksum([...context,testAt])};
   }
   const d=record.day;
   if(!d||!/^[A-Za-z0-9=,: -]+$/.test(body))throw Error('Current work day and valid settings required');
@@ -104,7 +104,7 @@ export function confirmPolicy(record,active,event,now,trace){
     const expected=preview(record,active,id,body,now,at,kind,trace?.test?.at);
     if(expected.confirmation!==event.prompt)return false;
     if(kind==='test'){
-      trace.test={at,source:active.id,version:active.version};
+      trace.test={at,source:active.id,version:active.version,...(body==='gap'?{scenario:'gap'}:{})};
       return 'armed';
     }
     if(kind==='waiver'){

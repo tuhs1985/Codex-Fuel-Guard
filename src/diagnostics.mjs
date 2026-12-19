@@ -154,7 +154,7 @@ export function summary(report){
 // Construct a new document. Never redact a raw doctor response in place.
 export function shareReport(r){
   const pick=(v,...list)=>list.includes(v)?v:'unknown';
-  const version=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)?v:'unknown';
+  const version=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-(?:alpha|beta|rc)(?:\.\d{1,4}){1,3})?$/.test(v)?v:'unknown';
   const coverage=k=>pick(r.coverage?.[k],'fresh','stale','expired','not-applicable','unavailable');
   const runtime=r.runtime,hooks=r.hooks;
   return {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {fixtureId,fixtureReading,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
+import {fixtureId,fixtureReading,rehearseKit,restrictedPreview,verifyRegistration,hash} from './first-use-common.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {audit} from './audit.mjs';
@@ -79,8 +79,7 @@ test('verify ZIP, extract with PowerShell and follow README installation steps',
   assert.equal(cli('status').health,'unobserved');
 });
 
-test('PATH-only reader and exact untrusted registration in two projects after reinstall',()=>{
-  run(codex,['plugin','add',plugin],{cwd:source});
+function registrations(cwd){
   const code=`import {AppServer} from './protocol.mjs';
     import {discoverCodex} from './discovery.mjs';
     const rpc=new AppServer({executable:discoverCodex()});
@@ -94,8 +93,12 @@ test('PATH-only reader and exact untrusted registration in two projects after re
         skills:skills.data[i].skills.filter(s=>s.pluginId===process.env.PLUGIN_ID&&s.enabled).map(s=>s.name.split(':').at(-1)).sort()
       }))));
     }finally{rpc.close()}`;
-  const rows=JSON.parse(run(process.execPath,['--input-type=module','-e',code],
-    {cwd:path.dirname(entry),extra:{PROJECTS:JSON.stringify(projects),PLUGIN_ID:plugin}}));
+  return JSON.parse(run(process.execPath,['--input-type=module','-e',code],
+    {cwd,extra:{PROJECTS:JSON.stringify(projects),PLUGIN_ID:plugin}}));
+}
+test('PATH-only reader and exact untrusted registration in two projects after reinstall',()=>{
+  run(codex,['plugin','add',plugin],{cwd:source});
+  const rows=registrations(path.dirname(entry));
   assert.equal(rows.length,2);
   for(const {hooks,skills} of rows){
     verifyRegistration(hooks,skills,entry);
@@ -251,7 +254,8 @@ test('fresh processes recover a missing database and quarantine complete policy 
   }
 });
 test('picker ZIP and local marketplace coexist without borrowing settings, trust or receipts',async()=>{
-  const picker=zip.replace('-windows.zip','-picker.zip');
+  const picker=path.join(repo,'dist','private-'+version,'windows-x64','fuel-guard-'+version+'-picker.zip');
+  assert.equal(hash(picker),hash(zip.replace('-windows.zip','-picker.zip')));
   assert.equal(hash(picker),fs.readFileSync(picker+'.sha256','utf8').split(/\s/)[0]);
   const folder=path.join(home,'plugins','cache','created-by-me-remote','fuel-guard-preview',version);
   const remote=path.join(folder,'plugin.mjs');
@@ -355,6 +359,27 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   }
   assert.deepEqual(['shadow.sqlite','daily-recovery.json','delivery-test.json'].map(file=>hash(path.join(data,file))),before);
 });
+test('private picker kit in a fresh Windows profile, prompts and synthetic gap through packaged callbacks',async()=>{
+  const profile=join('tester kit','.codex');
+  const root=path.join(profile,'plugins/cache/created-by-me-remote/fuel-guard-preview',version);
+  const dir=path.join(profile,'plugins/data/fuel-guard-preview-created-by-me-remote');
+  const picker=path.join(repo,'dist','private-'+version,'windows-x64','fuel-guard-'+version+'-picker.zip');
+  const extra={CODEX_HOME:profile,PLUGIN_DATA:undefined};
+  fs.mkdirSync(profile,{recursive:true});
+  assert.deepEqual(fs.readdirSync(profile),[]);
+  ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{...extra,ZIP:picker,DEST:root}});
+  const file=path.join(root,'plugin.mjs');
+  const {observe}=await import(pathToFileURL(file));
+  const {hooks}=JSON.parse(fs.readFileSync(path.join(root,'hooks/hooks.json')));
+  await rehearseKit({observe,data:dir,
+    call:(cmd,...args)=>run(process.execPath,[file,cmd,'--profile',...args],{extra}),
+    invoke:(hook_event_name,prompt='',session_id=id)=>{
+      const command=hooks[hook_event_name][0].hooks[0].command.replace('${PLUGIN_ROOT}',root.replaceAll('\\','/'));
+      const cwd=projects[session_id===id?0:1];
+      return ps(command,{extra:{...extra,PLUGIN_DATA:dir},cwd,input:JSON.stringify({hook_event_name,session_id,prompt,cwd})});
+    }});
+});
+
 test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   const git=process.env.PATH.split(';').find(d=>path.isAbsolute(d)&&fs.existsSync(path.join(d,'git.exe')));
   assert.ok(git,'Git for Windows required');
@@ -363,7 +388,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.12';
+  const prior='0.7.13';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');
@@ -417,12 +442,21 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   run(codex,['plugin','remove',plugin],{extra});
   run(codex,['plugin','marketplace','remove','fuel-guard-lab'],{extra});
 });
-test('uninstall removes cached code and preserves independent instructions',()=>{
+test('uninstall removes callbacks in both projects and preserves independent instructions and recoverable data',async()=>{
+  const {doctor}=await import(pathToFileURL(entry));
+  const saved=doctor(data);
+  const dbHash=hash(path.join(data,'shadow.sqlite'));
+  const recoveryHash=hash(path.join(data,'daily-recovery.json'));
   const other=path.join(home,'AGENTS.md');
   fs.writeFileSync(other,'Unrelated fixture instructions',{flag:'wx'});
   run(codex,['plugin','remove',plugin]);
   run(codex,['plugin','marketplace','remove','fuel-guard-lab']);
   assert.equal(fs.existsSync(entry),false);
   assert.equal(fs.readFileSync(other,'utf8'),'Unrelated fixture instructions');
-  console.log('Private data retained after removal:',fs.existsSync(path.join(data,'shadow.sqlite')));
+  const rows=registrations(path.join(repo,'src'));
+  assert.deepEqual(rows,projects.map(()=>({hooks:[],skills:[]})));
+  assert.equal(hash(path.join(data,'shadow.sqlite')),dbHash);
+  assert.equal(hash(path.join(data,'daily-recovery.json')),recoveryHash);
+  assert.equal(doctor(data).recovery,'backed-up');
+  assert.deepEqual(doctor(data).settings,saved.settings);
 });

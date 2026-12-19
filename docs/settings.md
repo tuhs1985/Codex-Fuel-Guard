@@ -20,7 +20,7 @@ Use `preview-override --profile thread 18` for a total of 18 points, `preview-ov
 
 The user submits the exact grant or revoke line alone in the issuing main chat within five minutes. The hook refreshes quota even inside the normal cache interval. A missing accountId, account conflict, changed low or policy, or stale sample can prevent changes. Some builds may never supply accountId. Never bypass a rejected preview. Check daily.policyRevision, threadGrant, sharedGrant, limit and left using read-only status after submission or a lost response. A message alone cannot prove a commit.
 
-For an optional check use `preview-test --profile` and have the user submit its exact test line. The next main-chat PostToolUse within five minutes of preview attempts one simulated 21% to 20% crossing. Normal accounting continues independently. Read status after that boundary. Written means hook output only. Ask the tester to confirm receipt separately. A crash may leave delivery uncertain. No turn is scheduled and no response is retried.
+For an optional check use `preview-test --profile` and have the user submit its exact test line. The next main-chat PostToolUse within five minutes of preview attempts one simulated 21% to 20% crossing. Use `preview-test --profile gap` for a simulated two-minute gap ending at 4% with one checkpoint notice. Both use the default thresholds and run at an existing boundary. Normal accounting continues independently. Read status after that boundary. Written means hook output only. Ask the tester to confirm receipt separately. A crash may leave delivery uncertain. No turn is scheduled and no response is retried.
 
 ## Saving from a restricted workspace
 
@@ -38,7 +38,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.13\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.8.0\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {root,targetName} from './build-plugin.mjs';
+import {buildKit,pickerName} from './beta-kit.mjs';
 import {packageInput} from './package-input.mjs';
 
 if(!process.argv.includes('--advisories'))throw Error('Only package the advisory build');
@@ -50,6 +51,7 @@ const sum=createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
 fs.copyFileSync(archive,target);
 fs.writeFileSync(target+'.sha256',sum+'  '+name+'\n');
 console.log({target,files:expected.size,sha256:sum});
+return target;
 }
 
 if(windows)build(name,root,hashes);
@@ -57,4 +59,5 @@ if(windows)build(name,root,hashes);
 const prefix='plugins/fuel-guard-preview/';
 const members=new Map([...hashes].filter(([f])=>f.startsWith(prefix)).map(([f,h])=>[f.slice(prefix.length),h]));
 assert.ok(members.has('.codex-plugin/plugin.json')&&members.has('hooks/hooks.json'));
-build('fuel-guard-'+version+(windows?'':'-'+targetName)+'-picker.zip',path.join(root,prefix),members);
+const picker=build(pickerName(version,targetName),path.join(root,prefix),members);
+console.log('Private tester kit',buildKit(repo,targetName,version,picker));

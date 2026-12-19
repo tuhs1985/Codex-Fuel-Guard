@@ -349,3 +349,29 @@ test('an exhausted recipient is reminded once after waiver expiry even if previo
   assert.match((await send('after',base+30000)).advice.join(),/0 points left.*Ask only if/);
   assert.doesNotMatch((await send('again',base+30001)).advice.join(),/points left/);
 });
+
+test('gap rehearsal signs the scenario, coalesces 21 to 4 and records only synthetic output',async t=>{
+  const {send,view,report}=await prepared(t);
+  const before=report(),p=view('gap',base,'test').preview;
+  assert.match(p.confirmation,/^Fuel Guard test gap /);
+  assert.equal(view('extra',base,'test').preview,undefined);
+  await send(p.confirmation.replace(' gap',''));
+  assert.equal(report().deliveryTest.output,'none');
+  await send(p.confirmation);
+  const tool={hook_event_name:'PostToolUse'};
+  for(const wrong of [{agent_id:'other-worker'},{session_id:'other-chat'}]){
+    assert.doesNotMatch((await send('',base,{...tool,...wrong})).advice.join(),/SYNTHETIC/);
+  }
+  const out=(await send('',base,tool)).advice.filter(x=>x.includes('SYNTHETIC'));
+  assert.equal(out.length,1);
+  assert.match(out[0],/21% to 4%.*checkpoint.*Delivery receipt/i);
+  assert.doesNotMatch((await send('',base,tool)).advice.join(),/SYNTHETIC/);
+  const after=report();
+  assert.deepEqual(after.daily,before.daily);
+  assert.deepEqual(after.windows,before.windows);
+  assert.deepEqual(after.history,before.history);
+  assert.equal(after.deliveryTest.scenario,'gap');
+  assert.equal(after.deliveryTest.output,'written');
+  assert.equal(after.deliveryTest.receipt,'unverified');
+  assert.equal(after.observation.runtimeMode,'unknown');
+});

@@ -32,12 +32,14 @@
 
 ## 4. 0.8.0 — Independent private beta
 
-- [ ] 4.1 Prepare a private tester kit with checksum, installation, hook review, setup, synthetic check, safe report and removal. Verify instructions from an empty profile and warn about independent device baselines.
+- [x] 4.1 Prepare a private tester kit with checksum, installation, hook review, setup, synthetic check, safe report and removal. Verify instructions from an empty profile and warn about independent device baselines.
 - [ ] 4.2 Collect independent Windows desktop evidence for all three hooks and four skills, settings save, second project, restart, update and rollback. Record permission prompts and preserve other plugins.
 - [ ] 4.3 Repeat the kit on Apple Silicon using a clean GUI launch. Record hardware, runtime, client, OS policy and hook timings. Withhold qualification for any unverified step.
 - [ ] 4.4 Repeat on the confirmed Linux target where native desktop is available. Separate desktop, CLI and simulated results and document any unavailable route.
 - [ ] 4.5 Exercise ordinary and persistent work on each eligible target. Simulate a silent 21% to 4% interval, verify one checkpoint notice, and record receipt, extension request and explicit user decision independently.
-- [ ] 4.6 Publish the private qualification matrix in the repository. Mark pass, blocked or untested by target and verify removal stops callbacks while retaining recoverable data. Keep public release separate.
+- [x] 4.6 Publish the private qualification matrix in the repository. Mark pass, blocked or untested by target and verify removal stops callbacks while retaining recoverable data. Keep public release separate.
+
+**0.8.0 evidence** — [Private matrix](../../../docs/beta-qualification.md). Windows and Linux x64 CLI removal verified with retained data. Tasks 4.2–4.5 remain open for independent desktop checks, including real receipt and decisions. No claim of native qualification.
 
 ## 5. 0.8.1 — Cross-device reconciliation
 

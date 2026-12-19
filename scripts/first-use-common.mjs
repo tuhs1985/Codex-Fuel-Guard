@@ -33,3 +33,41 @@ export function restrictedPreview(target,status,call){
   assert.equal(restricted.settings.creditStep,25);
   return confirmation;
 }
+
+// Invoke the installed commands only in an isolated, signed-out fixture. The
+// caller supplies fake readings and a local copy. This cannot establish trust.
+export async function rehearseKit({observe,data,call,invoke}){
+  assert.equal(JSON.parse(call('setup')).health,'unobserved');
+  const reset=Math.floor(Date.now()/1000)+86400;
+  const seed=async()=>observe({session_id:fixtureId,hook_event_name:'UserPromptSubmit'},
+    {dir:data,read:async()=>fixtureReading(reset)});
+  await seed();
+  const status=()=>JSON.parse(call('status','--read-only'));
+  for(const event of ['SessionStart','UserPromptSubmit','PostToolUse'])invoke(event);
+  assert.equal(status().daily.status,'unconfigured');
+  const save=JSON.parse(call('preview','dailyLimit=off','creditStep=5'));
+  assert.equal(status().settings.creditStep,25);
+  assert.match(invoke('UserPromptSubmit',save.confirmation),/confirmation accepted/);
+  await seed(); // Changing the credit interval invalidates cached quota.
+  const before=status();
+  assert.equal(before.settings.creditStep,5);
+  assert.equal(before.daily.status,'disabled');
+  const p=JSON.parse(call('preview-test','gap'));
+  assert.match(invoke('UserPromptSubmit',p.confirmation),/Test armed/);
+  assert.doesNotMatch(invoke('PostToolUse','','kit-peer-project'),/SYNTHETIC/);
+  const first=invoke('PostToolUse');
+  assert.match(first,/SYNTHETIC.*21% to 4%.*checkpoint/i);
+  assert.equal(first.match(/SYNTHETIC/g).length,1);
+  assert.doesNotMatch(invoke('PostToolUse'),/SYNTHETIC/);
+  const result=status();
+  assert.deepEqual(result.windows,before.windows);
+  assert.deepEqual(result.daily,before.daily);
+  assert.equal(result.deliveryTest.scenario,'gap');
+  assert.equal(result.deliveryTest.output,'written');
+  assert.equal(result.deliveryTest.receipt,'unverified');
+  const report=JSON.parse(call('report'));
+  assert.equal(report.test,'written');
+  assert.equal(report.receipt,'unverified');
+  assert.ok(!JSON.stringify(report).includes(fixtureId));
+  return result;
+}
