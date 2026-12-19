@@ -11,9 +11,11 @@ The [Codex hook contract](https://developers.openai.com/codex/hooks) describes P
 | Target | Hook and Node 24 | Codex candidates | Evidence |
 |---|---|---|---|
 | Windows x64 | PowerShell, standard Program Files Node | WindowsApps CLI on PATH, per-user OpenAI/Codex/bin builds, absolute PATH | 0.7.9 desktop upload, 0.7.10 isolated tests |
-| macOS arm64 | /bin/sh with /opt/homebrew/opt/node@24/bin/node, /opt/homebrew/bin/node or /usr/local/bin/node | /Applications/Codex.app/Contents/Resources/codex, /opt/homebrew/bin/codex, then common Unix locations | Proposed paths. Shell, import and permissions need a Mac |
+| macOS arm64 | /bin/sh with /opt/homebrew/opt/node@24/bin/node, /opt/homebrew/bin/node or /usr/local/bin/node | ChatGPT.app and Codex.app bundles, /opt/homebrew/bin/codex, then common Unix locations | Proposed paths. Shell, import and permissions need a Mac |
 | Linux x64 | /bin/sh with /usr/local/bin/node or /usr/bin/node | Common Unix locations | CLI fixture only. Desktop upload and execution unverified |
 | Linux arm64 | Same as Linux x64 | Common Unix locations | Package only. Tester's CPU unknown |
+
+In 0.8.2 macOS checks /Applications first and then ~/Applications. Within each directory it prefers ChatGPT.app then Codex.app. Inside Contents/Resources it tries codex-cli/CodexCLI.app/Contents/MacOS/codex before codex. Both layouts were [reported upstream](https://github.com/openai/codex/issues/46623). The 0.8.1 Mac tester found Node 24 with SQLite and a working ChatGPT CLI 0.177.4 but stopped before installation. The precise layout and live operation remain unverified. The first eligible executable wins. No public path override, fallback on RPC failure or extra CLI installation is assumed. Check the extracted picker before trusting hooks using `/bin/sh "$PWD/launch.sh" check-cli`. This only reports local discovery.
 
 Common Unix locations in order are /usr/local/bin/codex, /usr/bin/codex and $HOME/.local/bin/codex. Node and Codex must be executable. The Unix launcher is read by /bin/sh and needs no execute bit. Skills use the same absolute launch.sh. A shell-only version manager may be unavailable to the GUI. Report missing prerequisites once. Never escalate solely to retry hook enumeration.
 

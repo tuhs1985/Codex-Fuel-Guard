@@ -1,4 +1,4 @@
-# Private device handoff · 0.8.1
+# Private device handoff · 0.8.2
 
 Use one signed-in Codex account and one daily policy. A reading on a second device does not grant another budget. There is no background synchronization. Treat the record as sensitive. Never paste it into Codex, a support report, a project or a public channel.
 
@@ -22,9 +22,9 @@ Both devices must use the same calendar and reset sequence. Each command needs a
 
 ## Before transferring
 
-Use only the same user's approved 0.8.1 installations. Operate in an ordinary private **local terminal**, not an agent tool. Make sure each profile has a normal hook observation today, the same IANA zone and the same explicitly chosen daily limit. Do not change a limit just to force compatibility. Keep the source's independent ledger and backup. A provisional destination may import, but a provisional source cannot establish today's original baseline. A new install needs independent evidence or a complete next day. A same-day migration from 0.7.9 lacks period history.
+Use only the same user's approved 0.8.2 installations. Operate in an ordinary private **local terminal**, not an agent tool. Make sure each profile has a normal hook observation today, the same IANA zone and the same explicitly chosen daily limit. Do not change a limit just to force compatibility. Keep the source's independent ledger and backup. A provisional destination may import, but a provisional source cannot establish today's original baseline. A new install needs independent evidence or a complete next day. A same-day migration from 0.7.9 lacks period history.
 
-Use Fuel Status to identify the installed version and source locally. On each device find the installed Fuel Status skill. Its launcher is two directories above the skill's SKILL.md in that same plugin. Never select a different cached version by recency. For example, the default cache layout is `.codex/plugins/cache/SOURCE/fuel-guard-preview/0.8.1` under your home directory. Replace SOURCE with your verified installation source. A custom CODEX_HOME changes this location.
+Use Fuel Status to identify the installed version and source locally. On each device find the installed Fuel Status skill. Its launcher is two directories above the skill's SKILL.md in that same plugin. Never select a different cached version by recency. For example, the default cache layout is `.codex/plugins/cache/SOURCE/fuel-guard-preview/0.8.2` under your home directory. Replace SOURCE with your verified installation source. A custom CODEX_HOME changes this location.
 
 ## Terminal steps
 

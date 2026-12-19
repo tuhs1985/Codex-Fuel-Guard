@@ -26,6 +26,10 @@ for(const [name,target] of Object.entries(targets))test(name+' private kit is de
   assert.deepEqual(fs.readdirSync(dir).sort(),[file,file+'.sha256','START-HERE.md','EVIDENCE.md','PRIVATE-HANDOFF.md'].sort());
   const start=fs.readFileSync(path.join(dir,'START-HERE.md'),'utf8');
   assert.ok(start.includes(file)&&start.includes(digest)&&start.includes(target.label));
+  if(name==='macos-arm64'){
+    assert.ok(start.includes('/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'));
+    assert.ok(start.includes('/bin/sh "$PWD/launch.sh" check-cli'));
+  }
   assert.match(start,/Node\.js 24/);
   for(const dir of target.nodes??['ProgramFiles'])assert.ok(start.includes(dir));
   fs.writeFileSync(path.join(dir,'EVIDENCE.md'),'keep tester notes');

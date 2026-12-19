@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {targetFor} from './targets.mjs';
+import {macBundledCLIs} from '../src/discovery.mjs';
 import {inspect} from './audit.mjs';
 
 export function pickerName(version,name){
@@ -14,7 +15,7 @@ function prerequisites(name,file){
   const target=targetFor(name);
   const windows=target.os==='win32',mac=target.os==='darwin';
   const cli=windows?'Use the desktop CLI or a per-user Codex installation.':
-    'Check for a working Codex CLI at '+(mac?'/Applications/Codex.app/Contents/Resources/codex, /opt/homebrew/bin/codex, ':'')+
+    'Check for a working Codex CLI at '+(mac?macBundledCLIs().join(', ')+', the same bundles in $HOME/Applications, /opt/homebrew/bin/codex, ':'')+
       '/usr/local/bin/codex, /usr/bin/codex or $HOME/.local/bin/codex.';
   const engine=windows?'PowerShell and standard Node.js under %ProgramFiles%\\nodejs\\node.exe':
     '/bin/sh and native Node.js at '+target.nodes.join(' or ');
@@ -42,7 +43,10 @@ export function buildKit(repo,name,version,archive){
   };
   const text=['# Fuel Guard '+version+' · '+targetFor(name).label,'Private desktop candidate · Chaosbrand Workshop',
     'Use only `'+file+'` for this test. If your platform does not match, stop.',
-    prerequisites(name,file),'`'+sum+'`',doc('beta-checklist')].join('\n\n');
+    prerequisites(name,file),'`'+sum+'`',...(name==='macos-arm64'?[
+    '## Before installation on Mac',
+    'After verifying the digest, extract a separate copy of the picker into an empty folder. In Terminal from that extracted folder run `/bin/sh \"$PWD/launch.sh\" check-cli`. This checks discovery only. It never starts Codex or changes trust. Expect arm64 and a path inside the intended desktop app. Keep the path private. If it fails or chooses the wrong app, stop and report the bundle name and relative layout. No second CLI is required when the bundled one works. Use the original zipped picker in the next step.'
+  ]:[]),doc('beta-checklist')].join('\n\n');
   const entries=new Map([[file,data],[file+'.sha256',Buffer.from(check)],
     ['START-HERE.md',Buffer.from(text)],['EVIDENCE.md',Buffer.from(doc('beta-evidence'))],
     ['PRIVATE-HANDOFF.md',Buffer.from(doc('device-handoff'))]]);

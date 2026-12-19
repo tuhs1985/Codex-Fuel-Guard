@@ -8,6 +8,16 @@ function regular(file){
   }catch{return false;}
 }
 
+// Explicit desktop layouts only. Never walk app bundles or search a project PATH.
+export function macBundledCLIs(home){
+  const roots=['/Applications'];
+  if(home&&path.posix.isAbsolute(home))roots.push(path.posix.join(home,'Applications'));
+  return roots.flatMap(root=>['ChatGPT','Codex'].flatMap(app=>{
+    const resources=path.posix.join(root,app+'.app','Contents/Resources');
+    return [resources+'/codex-cli/CodexCLI.app/Contents/MacOS/codex',resources+'/codex'];
+  }));
+}
+
 export function discoverCodex({configured,env=process.env,exists=regular,platform=process.platform,cwd=process.cwd()}={}){
   const windows=platform==='win32';
   const p=windows?path.win32:path.posix;
@@ -28,8 +38,7 @@ export function discoverCodex({configured,env=process.env,exists=regular,platfor
   if(configured&&eligible(configured))return configured;
   if(!windows){
     const candidates=[
-      ...(platform==='darwin'?['/Applications/Codex.app/Contents/Resources/codex',
-        '/opt/homebrew/bin/codex']:[]),
+      ...(platform==='darwin'?[...macBundledCLIs(env.HOME),'/opt/homebrew/bin/codex']:[]),
       '/usr/local/bin/codex','/usr/bin/codex',
       ...(env.HOME&&p.isAbsolute(env.HOME)?[p.join(env.HOME,'.local/bin/codex')]:[])
     ];

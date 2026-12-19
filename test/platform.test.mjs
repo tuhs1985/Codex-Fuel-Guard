@@ -28,7 +28,7 @@ test('GUI discovery ignores Unix project decoys and Windows environment leaks',(
 });
 test('a volume-root GUI launch can resolve installed tools but never a root decoy',()=>{
   const exists=()=>true;
-  assert.equal(discoverCodex({platform:'darwin',cwd:'/',env:{},exists}),'/Applications/Codex.app/Contents/Resources/codex');
+  assert.equal(discoverCodex({platform:'darwin',cwd:'/',env:{},exists}),'/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex');
   assert.equal(discoverCodex({platform:'win32',cwd:'C:/',env:{PATH:'C:/;C:/Tools'},exists}),'C:\\Tools\\codex.exe');
   assert.throws(()=>discoverCodex({platform:'win32',cwd:'C:/Project',env:{PATH:'/bin'},exists}),{code:'CODEX_NOT_FOUND'});
 });
@@ -81,4 +81,48 @@ for(const [name,target] of Object.entries(targets))test(name+' packages hook and
   const r=spawnSync(process.execPath,[entry],{encoding:'utf8'});
   if(target.os===process.platform&&target.arch===process.arch)assert.equal(r.stdout.trim(),'ok');
   else{assert.equal(r.status,1);assert.match(r.stderr,/package requires/);assert.equal(r.stdout,'');}
+});
+test('Mac desktop bundles resolve nested and flat CLIs without PATH or a second installation',()=>{
+  const home='/Users/Tester Name',cwd='/work/sample';
+  const find=(files,env={HOME:home},platform='darwin')=>discoverCodex({
+    platform,cwd,env,exists:file=>files.includes(file)});
+  const paths=[];
+  for(const root of ['/Applications',home+'/Applications']){
+    for(const app of ['ChatGPT','Codex']){
+      const res=root+'/'+app+'.app/Contents/Resources/';
+      for(const suffix of ['codex-cli/CodexCLI.app/Contents/MacOS/codex','codex']){
+        const file=res+suffix;
+        assert.equal(find([file]),file);
+        paths.push(file);
+      }
+    }
+  }
+  paths.push('/opt/homebrew/bin/codex','/usr/local/bin/codex');
+  for(let i=0;i<paths.length;i++)assert.equal(find(paths.slice(i).reverse()),paths[i]);
+  assert.equal(find([paths[0]],{}),paths[0]);
+  const decoy=cwd+paths[0];
+  assert.throws(()=>find([decoy],{HOME:cwd,PATH:cwd,CODEX_CLI_PATH:decoy}),{code:'CODEX_NOT_FOUND'});
+  assert.throws(()=>find(paths.slice(0,8),{HOME:home},'linux'),{code:'CODEX_NOT_FOUND'});
+});
+
+test('pre-install check-cli reports the selected path without spawning the CLI or touching a profile',t=>{
+  const dir=temporary(t);
+  const file=path.join(dir,'probe.mjs');
+  const plugin=new URL('../src/plugin.mjs',import.meta.url).href;
+  fs.writeFileSync(file,`import fs from 'node:fs';
+    import {fileURLToPath} from 'node:url';
+    const entry=${JSON.stringify(plugin)};
+    const realAccess=fs.accessSync,realStat=fs.statSync,realPath=fs.realpathSync;
+    const expected='/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+    Object.defineProperty(process,'platform',{value:'darwin'});
+    fs.accessSync=(p,...args)=>p===expected?undefined:realAccess(p,...args);
+    fs.statSync=(p,...args)=>p===expected?{isFile:()=>true}:realStat(p,...args);
+    fs.realpathSync=(p,...args)=>p===expected?p:realPath(p,...args);
+    process.argv=[process.execPath,fileURLToPath(entry),'check-cli'];
+    await import(entry);`);
+  const home=path.join(dir,'missing');
+  const r=spawnSync(process.execPath,[file],{env:{...process.env,CODEX_HOME:home},encoding:'utf8'});
+  assert.equal(r.status,0,r.stderr);
+  assert.match(JSON.parse(r.stdout).executable,/ChatGPT\.app.*CodexCLI\.app/);
+  assert.ok(!fs.existsSync(home));
 });

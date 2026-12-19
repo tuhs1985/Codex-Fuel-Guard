@@ -602,7 +602,16 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     if(process.argv[3]==='--profile')process.argv[3]=active.data;
   }
   const command=process.argv[2];
-  if(['handoff-export','handoff-preview','handoff-apply'].includes(command)){
+  if(command==='check-cli'){
+    // No profile access, registration, child process or quota request.
+    try{
+      if(process.argv.length!==3)throw Error();
+      console.log(JSON.stringify({node:process.version,arch:process.arch,executable:discoverCodex()}));
+    }catch{
+      console.error('Run check-cli without arguments. Verify the desktop bundle or installed CLI is executable.');
+      process.exitCode=1;
+    }
+  }else if(['handoff-export','handoff-preview','handoff-apply'].includes(command)){
     await transferCommand(byProfile?active:null,command,process.argv.slice(4));
   }else if(['preview','preview-override','preview-waiver','preview-test'].includes(command)){
     if(!active||!byProfile){
