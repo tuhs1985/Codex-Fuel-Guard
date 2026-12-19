@@ -277,6 +277,7 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const report=status('--hooks');
   assert.equal(report.installation.id,'fuel-guard-preview@created-by-me-remote');
   assert.equal(report.installation.version,version);
+  assert.equal(report.runtime.source,'external');
   assert.ok(report.installation.otherCached.some(x=>x.id===plugin));
   assert.deepEqual(report.hooks.otherEnabled,[plugin]);
   assert.equal(report.hooks.status,'unverified');
@@ -326,7 +327,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.9';
+  const prior='0.7.10';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');

@@ -543,7 +543,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       {probe:!flags.includes('--read-only')});
     const result=process.argv[2]==='status'?summary(report):report;
     const matched=active&&data&&path.isAbsolute(data)&&!path.relative(data,active.data);
-    if(matched)result.installation={id:active.id,version:active.version};
+    if(matched){
+      result.installation={id:active.id,version:active.version};
+      const binary=path.join(path.dirname(active.entry),'runtime',process.platform==='win32'?'node.exe':'node');
+      result.runtime={source:path.relative(binary,process.execPath)?'external':'bundled',
+        version:process.versions.node,platform:process.platform,arch:process.arch};
+    }
     if(flags.includes('--hooks')){
       result.hooks=await inspectHooks(matched?active:null,report.observation);
       if(matched){

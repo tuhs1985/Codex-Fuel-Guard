@@ -46,7 +46,9 @@ try{
   }finally{rpc.close();}
   const call=(cmd,...args)=>run('/bin/sh',[launcher,cmd,'--profile',...args]);
   const status=(...args)=>JSON.parse(call('status',...args));
-  assert.equal(status('--read-only').health,'unobserved');
+  const initial=status('--read-only');
+  assert.equal(initial.health,'unobserved');
+  assert.equal(initial.runtime.source,'external');
   const listing=status('--read-only','--hooks');
   assert.equal(listing.hooks.handlers.length,3);
   assert.ok(listing.hooks.handlers.every(h=>h.status==='review-required'),JSON.stringify(listing.hooks));

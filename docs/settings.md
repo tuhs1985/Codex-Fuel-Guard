@@ -20,7 +20,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.10\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.11\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

@@ -11,10 +11,12 @@
 
 ## 2. 0.7.11 — Runtime distribution
 
-- [ ] 2.1 Verify documented host runtime access from hooks and skills on each target. Record supported entry points or explicit rejection of an undocumented dependency.
+- [x] 2.1 Verify documented host runtime access from hooks and skills on each target. Record supported entry points or explicit rejection of an undocumented dependency.
 - [ ] 2.2 Prototype one pinned runtime per eligible architecture. Check official provenance, redistribution terms, notices, patch owner, signature, upload acceptance, executable bits and platform launch policies in a release decision record.
-- [ ] 2.3 Implement qualified runtime selection. Exercise external Node absent, incompatible, corrupt bundle, blocked execution and project decoy fixtures. Require a clear prerequisite message when no option works.
-- [ ] 2.4 Measure cold hook completion against the three-second deadline and confirm SQLite support under concurrency. Verify an import and restart without system Node before labeling any build self-contained. Document the fallback for every other target.
+- [x] 2.3 Implement qualified runtime selection. Exercise external Node absent, incompatible, corrupt bundle, blocked execution and project decoy fixtures. Require a clear prerequisite message when no option works.
+- [x] 2.4 Measure cold hook completion against the three-second deadline and confirm SQLite support under concurrency. Verify an import and restart without system Node before labeling any build self-contained. Document the fallback for every other target.
+
+**2.2 qualification record** — [Runtime decision](../../../docs/runtime-0.7.11.md). Four pinned prototypes built. The portal member limit excludes three binaries. Windows passed numeric preflight. Keep this gate open for isolated desktop upload evidence, actual extraction and native OS policy verification before any bundled release. Standard 0.7.11 packages use external Node.
 
 ## 3. 0.7.12 — First use and diagnostics
 

@@ -1,5 +1,7 @@
 # Check monitoring without spending quota
 
+Check runtime.source and runtime.version before troubleshooting. With an external picker, install compatible Node.js 24 with SQLite at a documented platform location. With a private lab picker, missing or modified runtime files, execution restrictions and integrity failures require replacing the artifact or choosing the ordinary picker. Never change system protections to make a lab build run.
+
 The installed skills are fuel-status, fuel-doctor, fuel-configure and fuel-override. Invoke them from the skill picker. Configuration and temporary extensions require explicit requests. Review executable hook commands separately in Settings → Hooks. Trust the intended installation only.
 
 A verified-copy read means SQLite could not open the live store directly. Fuel Guard read a temporary copy including committed WAL changes and checked matching source hashes before and after. This requires readable source files, writable private temp space, no rollback journal and at most 32 MiB of inputs. Changes during capture can prevent the check. This does not verify hook write access. Use --hooks separately when checking registration.

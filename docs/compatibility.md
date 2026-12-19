@@ -1,6 +1,10 @@
 # Platform compatibility and delivery evidence
 
-## 0.7.10 target inventory
+## 0.7.11 runtime policy
+
+Ordinary packages require external Node.js 24 with SQLite. No runtime is downloaded or installed by Fuel Guard. Inspect runtime.source, runtime.version, runtime.platform and runtime.arch in a profile status check to see which interpreter ran the check. These fields describe that process only. A manually chosen interpreter can differ from the hook's. Private runtime experiments are excluded from standard distribution and have no desktop upload qualification.
+
+## Target inventory
 
 The [Codex hook contract](https://developers.openai.com/codex/hooks) describes PLUGIN_ROOT, PLUGIN_DATA and plugin trust. Review SessionStart, UserPromptSubmit and PostToolUse. Handlers use hook_event_name, session_id and optional agent_id. Confirmation requires prompt. No separate daemon or global instructions are required.
 
