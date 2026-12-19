@@ -260,6 +260,13 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
     const guard=new Guard(record.state,settings(record.day));
+    // Rebuild only a non-spendable anchor from a verified recovery copy.
+    const anchorDay=record.day;
+    if(record.recovered&&anchorDay?.account&&anchorDay.reset>now()/1000&&
+       !guard.state.windows['codex:10080']&&Number.isInteger(anchorDay.low)){
+      guard.state.windows['codex:10080']={key:'codex:10080',bucket:'codex',minutes:10080,
+        accountAnchor:anchorDay.account,resetsAt:anchorDay.reset,remaining:anchorDay.low,seenAt:anchorDay.seen,available:false,fired:[],recovery:{}};
+    }
     const saveRecipient=sessionStore(db,guard.state,id);
     const t=now();
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
@@ -280,6 +287,8 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         record.failed=false;
         delete record.readerError;
       }catch(e){
+        const anchor=guard.state.windows['codex:10080'];
+        if(anchor)delete anchor.refill;
         record.failed=true;
         record.readerError=e.code==='CODEX_NOT_FOUND'?'codex-not-found':
           ['quota-timeout','clock-regression'].includes(e.message)?e.message:'quota-read';
@@ -563,6 +572,8 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
     result.deliveryTest={...(test?.scenario==='gap'?{scenario:'gap'}:{}),output:!test?'none':test.output??(now<test.at||now-test.at>=300000?'expired':'armed'),
       receipt:'unverified'};
     const allowance=daily(record,state,now,id);
+    if(state.windows['codex:10080']?.refill)allowance.resetCheck='awaiting-confirmation';
+    if(record.day?.earlyReset&&record.day.date===allowance.date)allowance.earlyReset=record.day.earlyReset;
     if(record.day?.date===allowance.date){
       const day=record.day,h=day.handoff;
       const uncertain=day.unverified||day.identityGap!==false||!Array.isArray(day.closed)||

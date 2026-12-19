@@ -22,7 +22,7 @@ When the user opens setup or asks to review settings, show one compact table in 
 
 If five-hour coverage is not applicable, label row 1 as the base list. Only weekly warnings fire on a weekly-only plan. Explain that linked lists change together. When changing only five-hour warnings on a linked profile, pin the old weekly list in the same update. These are advisory preferences. They do not alter the provider's allowance. Never infer a spending grant or reset a verified baseline.
 
-A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the 0.8.2 tester kit.
+A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the 0.8.3 tester kit.
 
 ## Save changes
 

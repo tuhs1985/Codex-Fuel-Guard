@@ -75,8 +75,16 @@ export function track(record,state,now,work){
   if(d.accountConflict||w.seenAt<=d.seen)return;
   if(!record.accountObserved||!record.bucketObserved)d.identityGap=true;
   if(Math.abs(w.resetsAt-d.reset)>60){
-    // Never grant a new allowance on a premature reset-id jump.
-    if(w.resetsAt<d.reset||w.seenAt<d.reset*1000)return;
+    const early=w.early?.previous===d.reset&&w.resetsAt>d.reset+60&&
+      d.account&&state.account===d.account&&record.accountObserved&&record.bucketObserved&&
+      point(w.early.low)&&w.early.first>=d.seen&&w.early.first<=w.seenAt-15000;
+    if(w.resetsAt<d.reset||(!early&&w.seenAt<d.reset*1000))return;
+    if(early){
+      // The advertised prior end never occurred. FG1 cannot express an
+      // overlapping period, so keep its history local for the rest of today.
+      d.earlyReset={priorReset:d.reset,priorLow:d.low,priorStart:d.start,at:w.early.first};
+      delete d.closed;
+    }
     // Legacy ledgers with only a scalar carry cannot establish reset history.
     // Never reconstruct them or let the portable record grow without bound.
     if(Array.isArray(d.closed)){
@@ -84,7 +92,8 @@ export function track(record,state,now,work){
       else d.closed.push({reset:d.reset,start:d.start,low:d.low});
     }
     d.carry+=d.start-d.low;
-    d.start=d.low=100;
+    d.start=100;
+    d.low=early?w.early.low:100;
     d.reset=w.resetsAt;
   }
   d.low=Math.min(d.low,w.remaining);

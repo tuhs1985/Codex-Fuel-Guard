@@ -169,6 +169,23 @@ export function initialState() {
     sessions: {},
   };
 }
+// Only a full, identified weekly snapshot can corroborate an unscheduled
+// refill. Store one candidate across invocations, never a history of polls.
+function earlyRefill(old,w,at,identified){
+  if(!identified||w.key!=='codex:10080'||w.resetsAt>at/1000+604860||
+     w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20)){
+    delete old.refill;
+    return;
+  }
+  const prior=old.refill;
+  if(!prior||prior.reset!==w.resetsAt||at-prior.at>3600000){
+    old.refill={at,reset:w.resetsAt,low:w.remaining};
+    return;
+  }
+  prior.low=Math.min(prior.low,w.remaining);
+  if(at-prior.at>=15000)return {previous:old.resetsAt,first:prior.at,low:prior.low};
+}
+
 export class Guard {
   constructor(state = initialState(), config = {}) {
     if (state.version !== 1) throw Error("Unsupported state version");
@@ -182,9 +199,12 @@ export class Guard {
     if (at <= s.lastSample) return [];
     let parsed;
     try{parsed=parseSnapshot(raw);}catch(error){
+      if(s.windows['codex:10080'])delete s.windows['codex:10080'].refill;
       if(!partial)for(const credit of Object.values(s.credits)){credit.available=false;credit.recovery=0;}
       throw error;
     }
+    const identified=!partial&&typeof raw.accountId==='string'&&!!raw.accountId.trim()&&
+      parsed.account===(s.account??s.windows['codex:10080']?.accountAnchor)&&explicitCodexBucket(raw);
     if (parsed.account && s.account && parsed.account !== s.account) {
       s.windows = {};
       s.credits = {};
@@ -196,6 +216,9 @@ export class Guard {
     if (parsed.account) s.account = parsed.account;
     s.lastSample = at;
     const events = [];
+    const weekly=s.windows['codex:10080'];
+    if(weekly?.refill&&(!identified||!parsed.windows.some(w=>w.key==='codex:10080')))
+      delete weekly.refill;
     if (!partial)
       for (const old of Object.values(s.windows)) old.available = false;
     if(!partial)for(const old of Object.values(s.credits)){
@@ -207,13 +230,12 @@ export class Guard {
     }
     for (const w of parsed.windows) {
       let old = s.windows[w.key];
-      // Keep the last known epoch as an anchor until it actually expires.
-      // Otherwise a single future timestamp can suppress all later good data.
-      if (old?.resetsAt && (!w.resetsAt ||
-          (w.resetsAt > old.resetsAt + 60 && at < old.resetsAt * 1000))) {
-        old.available = false;
-        continue;
-      }
+      let early;
+      if(old?.resetsAt&&w.resetsAt>old.resetsAt+60&&at<old.resetsAt*1000){
+        early=earlyRefill(old,w,at,identified);
+        if(!early){old.available=false;continue;}
+      }else if(old?.refill)delete old.refill;
+      if(old?.resetsAt&&!w.resetsAt){old.available=false;continue;}
       // A delayed prior window must never replace a newer epoch.
       if (old?.resetsAt && w.resetsAt && w.resetsAt < old.resetsAt - 60)
         continue;
@@ -230,7 +252,8 @@ export class Guard {
         w.resetsAt &&
         w.resetsAt > old.resetsAt &&
         at >= old.resetsAt * 1000;
-      if (!old || reset) old = { fired: [], recovery: {}, event: null };
+      if (!old || reset || early) old = { fired: [], recovery: {}, event: null };
+      if(early)old.early=early;
       Object.assign(old, w, { seenAt: at, available: true });
       const thresholds=thresholdsFor(c,w.minutes);
       for (const t of thresholds) {

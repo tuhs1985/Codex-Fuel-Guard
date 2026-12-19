@@ -1,5 +1,14 @@
 # Check monitoring without spending quota
 
+## Early weekly reset · 0.8.3
+
+If the provider moves the reset forward more than one minute before the old period ends, one observation cannot distinguish a refill from bad telemetry. A plausible future weekly timestamp must be within seven days plus one minute. For the explicit Codex weekly bucket, require a rise of at least three percentage points to 90% or more, or a rise of at least 20 points. Compare both samples against the last accepted reading. The same signed-in account and exact new reset must appear on two complete readings at least 15 seconds and at most one hour apart. No extra polling or model turns are added. Malformed or missing evidence, outages and inconsistent samples interrupt confirmation.
+
+During confirmation daily.resetCheck may report awaiting-confirmation. Weekly coverage stays unavailable until confirmed or the original period resumes. Five-hour and credit checks continue independently. If a refill is small, the reset moves backwards, account evidence is unavailable or the timestamp keeps changing, use independent evidence. Do not clear storage or assume a new budget.
+
+On confirmation weekly warnings rearm. For an existing accounting day the conservative daily total includes earlier usage plus the decline from 100 to the lower observed post-reset percentage. A weekly reset does not authorize extra daily spending. Existing grants and waivers still apply. The previous advertised reset and minimum appear in daily.earlyReset. Device exchange is unavailable for a day with overlapping reset dates because FG1 cannot represent this history. Retain independent records until a complete new day.
+
+
 For 0.8.1 check daily.accounting separately from reader health. A healthy local reader can still have provisional cross-device history. Incomplete account or weekly evidence, a changed base policy or an old ledger without periods can prevent a [private handoff](device-handoff.md). A recovery conflict withholds the daily balance. Preserve both files and use independently verified history.
 
 Check runtime.source and runtime.version before troubleshooting. With an external picker, install compatible Node.js 24 with SQLite at a documented platform location. With a private lab picker, missing or modified runtime files, execution restrictions and integrity failures require replacing the artifact or choosing the ordinary picker. Never change system protections to make a lab build run.
