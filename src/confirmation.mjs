@@ -3,7 +3,7 @@ import {validSessionId} from './core.mjs';
 import {daily,override,usable} from './allowance.mjs';
 import {configure,parseChanges,settings} from './settings.mjs';
 
-// Only these two existing operations participate. No grants, paths or executable input.
+// The save grammar is limited to settings and reconciliation.
 function optionsFor(body,date,issuer){
   const base={authorized:true,issuer,date};
   const ledger=/^reconcile baseline=(\d+) used=(\d+) reset=(\d+) low=(\d+)$/.exec(body);
@@ -25,36 +25,84 @@ export function applyPolicy(record,options,now){
   return result;
 }
 
-// This checksum detects stale or misrouted confirmations. It is not a secret or
-// a substitute for user consent. Preview never writes a queue or a command file.
-export function preview(record,active,id,body,now,at=now){
-  if(!active||!validSessionId(id)||!record.day||!Number.isSafeInteger(at)||
-     typeof body!=='string'||body.length>240||!/^[A-Za-z0-9=, ]+$/.test(body))
-    throw Error('Current work day, thread and valid settings required');
-  const d=record.day;
-  const options=optionsFor(body,d.date,id);
-  const trial=structuredClone(record);
-  applyPolicy(trial,options,now);
-  const context=[active.id,active.version,id,d.date,d.timeZone,d.reset,d.account,d.policyRevision,
-    settings(d),d.unverified,d.confirmedOff,d.overrides.length,body,at];
-  const digest=createHash('sha256').update(JSON.stringify(context)).digest('hex').slice(0,24);
-  return {before:settings(d),after:settings(trial.day),expiresAt:at+300000,
-    confirmation:'Fuel Guard save '+body+' '+at+'-'+digest};
+function temporaryOptions(body,record,id){
+  const match=/^(thread|shared) (revoke|(?:floor=)?(?:0|[1-9]\d?|100))$/.exec(body);
+  if(!match)throw Error('Specify thread or shared and a total, floor=N or revoke');
+  const [,scope,value]=match,d=record.day;
+  if(!record.accountObserved||!d.account||d.account!==record.state.account)
+    throw Error('Current account evidence unavailable. Temporary changes unavailable.');
+  const prior=d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
+  const revoke=value==='revoke';
+  if(prior?.limit!=null&&prior.issuer!==id)throw Error('Only the issuer may change this grant');
+  if(revoke&&prior?.limit==null)throw Error('No active grant in this scope');
+  return {authorized:true,date:d.date,issuer:id,scope,...(revoke?{revoke:true}:
+    value.startsWith('floor=')?{floor:Number(value.slice(6))}:{limit:Number(value)})};
 }
 
-export function confirmPolicy(record,active,event,now){
+function temporary(body,record,id,now){
+  const options=temporaryOptions(body,record,id);
+  const {scope,revoke}=options,d=record.day;
+  const prior=d.overrides.findLast(o=>o.scope===scope&&(scope==='shared'||o.issuer===id));
+  const trial=structuredClone(record);
+  const result=applyPolicy(trial,options,now);
+  const entry=trial.day.overrides.at(-1);
+  if(trial.day.overrides.length===d.overrides.length||(!revoke&&entry.limit<=(prior?.limit??0)))
+    throw Error('Revoke first before replacing with an equal or smaller grant');
+  const view=({limit,left,floor},grant)=>({grant,limit,left,floor});
+  return {action:revoke?'revoke':'grant',scope,day:d.date,timeZone:d.timeZone,
+    ends:'local day rollover',revision:trial.day.policyRevision,
+    before:view(daily(record,record.state,now,id),prior?.limit??null),after:view(result,entry.limit),
+    scopeFloor:revoke?null:Math.max(0,d.low-Math.max(0,entry.limit-result.used))};
+}
+
+// A freshness and routing check only. The trusted prompt carries user consent.
+function checksum(fields){
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0,24);
+}
+
+export function preview(record,active,id,body,now,at=now,kind='save',testAt){
+  if(!active||!validSessionId(id)||!Number.isSafeInteger(at)||typeof body!=='string'||body.length>240)
+    throw Error('Current profile and main thread required');
+  const context=[active.id,active.version,active.data,id,kind,body,at];
+  const expiresAt=at+300000;
+  if(kind==='test'&&body===''){
+    if(testAt&&now-testAt<300000)throw Error('Check the existing test before requesting another');
+    return {expiresAt,confirmation:'Fuel Guard test '+at+'-'+checksum([...context,testAt])};
+  }
+  const d=record.day;
+  if(!d||!/^[A-Za-z0-9=, ]+$/.test(body))throw Error('Current work day and valid settings required');
+  let details;
+  if(kind==='override'){
+    details=temporary(body,record,id,now);
+    context.push(d.start,d.low,d.carry);
+  }else if(kind==='save'){
+    const trial=structuredClone(record);
+    applyPolicy(trial,optionsFor(body,d.date,id),now);
+    details={action:'save',before:settings(d),after:settings(trial.day),revision:trial.day.policyRevision};
+  }else throw Error('Invalid preview');
+  const digest=checksum([...context,d.date,d.timeZone,d.reset,d.account,d.policyRevision,
+    settings(d),d.unverified,d.confirmedOff,d.overrides,d.baseline]);
+  return {...details,expiresAt,confirmation:'Fuel Guard '+details.action+' '+body+' '+at+'-'+digest};
+}
+
+export function confirmPolicy(record,active,event,now,trace){
   if(!active||event?.hook_event_name!=='UserPromptSubmit'||event.agent_id!=null||
      (event.thread_id!=null&&event.thread_id!==event.session_id)||event.permission_mode==='plan'||
      typeof event.prompt!=='string'||event.prompt.length>300)return;
-  const match=/^Fuel Guard save ([A-Za-z0-9=, ]+) (\d{13})-([0-9a-f]{24})$/.exec(event.prompt);
+  const match=/^Fuel Guard (save|grant|revoke|test)(?: ([A-Za-z0-9=, ]+))? (\d{13})-([0-9a-f]{24})$/.exec(event.prompt);
   if(!match)return;
   try{
-    const body=match[1],at=Number(match[2]),id=event.session_id;
+    const [,action,body='',time]=match,at=Number(time),id=event.session_id;
     if(now<at||now-at>=300000)return false;
-    // Validate against the current sample, even if it arrived after preview.
-    const expected=preview(record,active,id,body,now,at);
+    const kind=['grant','revoke'].includes(action)?'override':action;
+    const expected=preview(record,active,id,body,now,at,kind,trace?.test?.at);
     if(expected.confirmation!==event.prompt)return false;
-    applyPolicy(record,optionsFor(body,record.day.date,id),now);
+    if(kind==='test'){
+      trace.test={at,source:active.id,version:active.version};
+      return 'armed';
+    }
+    const options=kind==='override'?temporaryOptions(body,record,id):optionsFor(body,record.day.date,id);
+    applyPolicy(record,options,now);
     return true;
   }catch{return false;}
 }

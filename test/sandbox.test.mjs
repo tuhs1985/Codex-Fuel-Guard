@@ -101,3 +101,158 @@ test('advisory timestamps persist per handler, recipient and version only',async
   assert.deepEqual(report(undefined,base+1).observation.hookRuns,
     {id:active.id,version:'0.7.9',userPromptSubmit:base+1});
 });
+
+import {shareReport,summary} from '../src/diagnostics.mjs';
+
+async function prepared(t,accountId='fixture-account'){
+  const f=fixture(t);
+  const send=(prompt,at=base,extra={},account=accountId,target=f.active)=>observe({...event,prompt,...extra},
+    {active:target,dir:f.dir,now:()=>at,deliver:async()=>{},read:async()=>({accountId:account,rateLimits:{
+      limitId:'codex',planType:'plus',primary:{windowDurationMins:300,usedPercent:30,resetsAt:reset},
+      secondary:{windowDurationMins:10080,usedPercent:30,resetsAt:reset}}})});
+  const view=(body,at=base,kind='override',who=id)=>doctor(f.dir,at,who,{proposal:{active:f.active,body,kind}});
+  await send('hello');
+  await send(f.report('dailyLimit=15').preview.confirmation);
+  await send(f.report('reconcile baseline=74 used=4 reset='+reset+' low=70').preview.confirmation);
+  return {...f,send,view};
+}
+
+test('setup reads weekly-only and dual profiles without inventing history or applying cancelled edits',async t=>{
+  const f=fixture(t);
+  assert.equal(f.report().health,'unobserved');
+  await f.send('hello');
+  const first=summary(f.report());
+  assert.equal(first.daily.left,null);
+  assert.equal(first.coverage.fiveHour,'not-applicable');
+  assert.equal(first.coverage.credits,'unavailable');
+  assert.equal(f.report('dailyLimit=15').preview.after.dailyLimit,15);
+  assert.deepEqual(summary(f.report()),first);
+  const g=await prepared(t);
+  assert.equal(g.report().coverage.fiveHour,'fresh');
+  assert.equal(g.report().daily.left,11);
+  const off=g.report('dailyLimit=off').preview;
+  assert.equal(off.after.dailyLimit,null);
+  await g.send(off.confirmation);
+  assert.equal(g.report().daily.status,'disabled');
+});
+
+test('separate consent under lock, grant scopes, masked totals, lost reply, issuer-only revoke and replay',async t=>{
+  const {send,view,report,dir}=await prepared(t);
+  assert.equal(report('thread 18').preview,undefined);
+  const p=view('thread floor=54').preview;
+  assert.equal(p.after.grant,20);
+  assert.equal(p.after.floor,54);
+  assert.equal(p.before.limit,15);
+  assert.equal(p.expiresAt,base+300000);
+  for(const extra of [{agent_id:id},{thread_id:'elsewhere'},{session_id:'other-chat'},{permission_mode:'plan'}])
+    await send(p.confirmation,base+1,extra);
+  for(const text of [p.confirmation+' ',p.confirmation.replace('grant','save'),p.confirmation.replace('54','53'),
+    p.confirmation.replace('thread','shared')])await send(text,base+2);
+  assert.equal(report(undefined,base+2).daily.limit,15);
+  await send(p.confirmation,base+3);
+  const status=at=>summary(report(undefined,base+at)).daily;
+  assert.equal(status(3).policyRevision,p.revision);
+  assert.equal(status(3).threadGrant,20);
+  assert.equal(doctor(dir,base+3,'other-chat').daily.limit,15);
+  await send(p.confirmation,base+4);
+  assert.equal(status(4).policyRevision,p.revision);
+  const shared=view('shared 18',base+4).preview;
+  assert.equal(shared.after.limit,20);
+  assert.equal(shared.scopeFloor,56);
+  await send(shared.confirmation,base+5);
+  assert.equal(doctor(dir,base+5,'other-chat').daily.limit,18);
+  assert.equal(view('shared revoke',base+5,'override','other-chat').preview,undefined);
+  const revoke=view('thread revoke',base+5).preview;
+  assert.match(revoke.confirmation,/^Fuel Guard revoke/);
+  await send(revoke.confirmation,base+6);
+  assert.equal(status(6).limit,18);
+  assert.equal(status(6).used,4);
+  await send(revoke.confirmation,base+7);
+  assert.equal(status(7).policyRevision,revoke.revision);
+  assert.equal(status(7).sharedGrant,18);
+});
+
+test('stale policy, profile, clock, day and changed or absent account prevent authorization',async t=>{
+  const {send,view,report,active}=await prepared(t);
+  const p=view('shared 18').preview.confirmation;
+  await send(p,base+1,{},'fixture-account',{...active,version:'0.1.0'});
+  assert.equal(report(undefined,base+1).daily.limit,15);
+  await send(report('creditStep=5',base+1).preview.confirmation,base+1);
+  await send(p,base+2);
+  assert.equal(report(undefined,base+2).daily.limit,15);
+  const next=view('thread 19',base+2).preview.confirmation;
+  await send(next,base+300002);
+  assert.equal(report(undefined,base+300002).daily.limit,15);
+  const last=view('shared 19',base+300002).preview.confirmation;
+  await send(last,base+300003,{},null);
+  assert.equal(view('shared 19',base+300003).preview,undefined);
+  await send(last,base+300004,{},'different-account');
+  assert.equal(report(undefined,base+300004).daily.overrides.length,0);
+  await send(last,base+86400000);
+  assert.equal(report(undefined,base+86400000).daily.limit,15);
+});
+
+test('targeted test waits for main tool boundary, never replays or changes the real ledger',async t=>{
+  const {send,view,report,dir}=await prepared(t);
+  const day=report().daily;
+  const p=view('',base,'test').preview;
+  const tool={hook_event_name:'PostToolUse'};
+  await send(p.confirmation,base,{agent_id:'worker-agent'});
+  assert.equal(report().deliveryTest.output,'none');
+  await send(p.confirmation);
+  for(const extra of [{agent_id:id},{session_id:'other-chat'},{thread_id:'other-chat'}])
+    assert.doesNotMatch((await send('',base,{...tool,...extra})).advice.join(),/SYNTHETIC/);
+  assert.equal(report().deliveryTest.output,'armed');
+  assert.match((await send('',base,tool)).advice.join(),/SYNTHETIC.*Delivery receipt/);
+  await send(p.confirmation);
+  assert.doesNotMatch((await send('',base,tool)).advice.join(),/SYNTHETIC/);
+  assert.deepEqual(report().deliveryTest,{output:'written',receipt:'unverified'});
+  assert.deepEqual(report().daily,day);
+  assert.equal(doctor(dir,base,'other-chat').deliveryTest.output,'none');
+  await send('new',base+310000);
+  await send(view('',base+310000,'test').preview.confirmation,base+310000);
+  assert.doesNotMatch((await send('',base+610000,tool)).advice.join(),/SYNTHETIC/);
+  assert.equal(report(undefined,base+610000).deliveryTest.output,'expired');
+});
+
+test('share report reconstructs a fixed schema even with hostile nested content',()=>{
+  const secret='private-id /home/private token=secret 123.45 '+ 'e'.repeat(64);
+  const r=shareReport({health:secret,reason:secret,history:[secret],balance:123.45,credits:[{balance:secret}],
+    installation:{id:secret,version:'0.7.12'},runtime:{platform:'linux',arch:'x64',version:secret,source:'external'},
+    daily:{overrides:[{issuer:secret}]},deliveryTest:{output:'written',receipt:secret},coverage:{weekly:'fresh'},
+    hooks:{cliVersion:secret,reason:secret,handlers:[{event:'postToolUse',activity:'fresh',status:secret,savedTrust:secret}]}});
+  assert.deepEqual(r,{health:'unknown',platform:'linux',arch:'x64',plugin:'0.7.12',node:'unknown',cli:'unknown',
+    runtime:'external',weekly:'fresh',fiveHour:'unknown',credits:'unknown',recovery:'unknown',enumeration:'unknown',
+    test:'written',receipt:'unverified',handlers:['sessionStart','userPromptSubmit','postToolUse'].map(event=>({
+      event,live:'unknown',saved:'unknown',activity:event==='postToolUse'?'fresh':'unknown'}))});
+});
+
+test('a confirmation issued one second before local midnight cannot extend the next day',async t=>{
+  const {send,view,report}=await prepared(t);
+  const midnight=new Date(base);
+  midnight.setHours(24,0,0,0);
+  const before=midnight.getTime()-1000;
+  await send('fresh sample',before);
+  const p=view('thread 25',before).preview;
+  assert.ok(p.expiresAt>before+2000);
+  await send(p.confirmation,before+2000);
+  const d=report(undefined,before+2000).daily;
+  assert.notEqual(d.date,p.day);
+  assert.equal(d.limit,15);
+  assert.deepEqual(d.overrides,[]);
+});
+
+test('a failed test output cannot cause duplicate delivery on retry',async t=>{
+  const {send,view,report,dir,active}=await prepared(t);
+  await send(view('',base,'test').preview.confirmation);
+  const tool={hook_event_name:'PostToolUse'};
+  let writes=0;
+  await assert.rejects(observe({...event,...tool},{dir,active,now:()=>base,deliver:async output=>{
+    assert.match(output.hookSpecificOutput.additionalContext,/SYNTHETIC/);
+    writes++;
+    throw Error('lost stdout');
+  }}),/lost stdout/);
+  assert.equal(writes,1);
+  assert.doesNotMatch((await send('',base,tool)).advice.join(),/SYNTHETIC/);
+  assert.equal(report().deliveryTest.output,'uncertain');
+});

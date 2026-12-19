@@ -20,10 +20,10 @@
 
 ## 3. 0.7.12 — First use and diagnostics
 
-- [ ] 3.1 Implement guided setup and a one-prompt quick start. Rehearse new and returning profiles, incomplete skill discovery, weekly-only and dual windows, missing credits, optional daily pacing and cancellation without policy changes.
-- [ ] 3.2 Add distinct temporary grant and revocation previews. Verify exact main-chat consent, thread and shared scopes, local expiry, explicit floors, stale policy, wrong account, workers, replay and lost responses under restricted permissions.
-- [ ] 3.3 Integrate an opt-in synthetic warning into setup. Verify a single intended recipient, expiry, no extra model turn, unchanged real ledger and distinct output and receipt indications.
-- [ ] 3.4 Add a local shareable report and privacy guide. Seed identifiers, secrets, paths, balances, grants and hostile error strings. Assert exact allowed fields only and no automatic submission.
+- [x] 3.1 Implement guided setup and a one-prompt quick start. Rehearse new and returning profiles, incomplete skill discovery, weekly-only and dual windows, missing credits, optional daily pacing and cancellation without policy changes.
+- [x] 3.2 Add distinct temporary grant and revocation previews. Verify exact main-chat consent, thread and shared scopes, local expiry, explicit floors, stale policy, wrong account, workers, replay and lost responses under restricted permissions.
+- [x] 3.3 Integrate an opt-in synthetic warning into setup. Verify a single intended recipient, expiry, no extra model turn, unchanged real ledger and distinct output and receipt indications.
+- [x] 3.4 Add a local shareable report and privacy guide. Seed identifiers, secrets, paths, balances, grants and hostile error strings. Assert exact allowed fields only and no automatic submission.
 
 ## 4. 0.8.0 — Independent private beta
 

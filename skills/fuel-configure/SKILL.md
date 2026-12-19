@@ -1,13 +1,13 @@
 ---
 name: fuel-configure
-description: Configure Fuel Guard profile-wide thresholds, credit intervals or optional daily limits at the user’s explicit request. Excludes temporary grants.
+description: Set up Fuel Guard, check prerequisites, test delivery or configure Fuel Guard profile-wide thresholds, credit intervals or optional daily limits at the user’s explicit request. Excludes temporary grants.
 ---
 
 # Fuel Guard Settings
 
 On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
 
-Run `& $node $entry status --profile --read-only`. Verify installation.id and version. If identity or current values are uncertain, stop and explain how to run Fuel Doctor. Never substitute another installation.
+Run `& $node $entry setup --profile` for onboarding. Show runtime source, Node and CLI versions, health, recovery, each handler’s live trust, saved decision and activity separately. If the CLI omits this source, live trust is unverified. Ask the user to review desktop hooks. Never grant trust or seek elevation. Show plan and coverage, available credits, local day and settings. Mark missing readings or unreconciled spending unknown. Offer keep, edit, cancel and optional delivery test. Verify installation.id and version. If identity or current values are uncertain, stop and explain how to run Fuel Doctor. Never substitute another installation.
 
 ## Open settings
 
@@ -31,3 +31,7 @@ Generate a read-only preview with `& $node $entry preview --profile 'KEY=VALUE'`
 If the first day is unverified, request independent current-day evidence before using `& $node $entry preview --profile reconcile baseline=N used=N reset=N low=N` as a separate preview. Use Unix reset seconds and the minimum for that weekly period. Never invent earlier spending. Otherwise wait for the next verified local day. Re-read status and report the resulting policy and any uncertainty.
 
 Show before and after, including the ledger numbers for reconciliation. Present the entire generated confirmation as one copyable line. Only the user should submit it alone in this same main chat within five minutes. Never submit it yourself, emulate a hook, or run it in a shell. The trusted UserPromptSubmit hook saves changes. After submission always verify with `& $node $entry status --profile --read-only`. A missing response or acknowledgement alone cannot establish success. If unchanged, check trust and freshness before offering a new preview. Avoid repeated permission requests. If unavailable, explain the ordinary PowerShell option. Never use this flow for temporary grants.
+
+## Optional delivery test
+
+Only on request run `& $node $entry preview-test --profile`. Show the line for the user alone to submit in this main chat. Never simulate consent. Within five minutes of preview use the ordinary read-only status check as the next tool boundary. Ask whether the tester saw the synthetic warning and compare the receipt code from the hook if available. Recheck deliveryTest after the boundary. Written output alone leaves receipt unverified. Never start a turn or poll for delivery.

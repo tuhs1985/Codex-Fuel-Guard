@@ -4,11 +4,21 @@ Use the plugin's setup action where available or open Fuel Guard Settings (fuel-
 
 Weekly and five-hour warning levels are remaining percentages of their own windows. The optional daily allowance is measured in weekly percentage points spent. A 15-point budget differs from a warning at 15% remaining. The credit interval does not change either allowance.
 
+## Guided checks and temporary changes
+
+Run `setup --profile` from the installed skill for local status and hook inspection. Review prerequisites, coverage, local day and preferences. Cancel by submitting nothing. On first use leave prior spending unknown until verified reconciliation or a new observed day. Missing CLI rows leave live desktop trust unverified.
+
+Use `preview-override --profile thread 18` for a total of 18 points, `preview-override --profile shared floor=40` to translate a weekly floor once, or replace the value with `revoke`. Check the selected grant and effective total separately. A larger grant can mask a change. Only the issuer can replace or revoke a grant through this flow. Revoke before reducing it. Grants expire at the ledger's local day rollover. A floor is converted once and does not track later resets. Independent limits still apply.
+
+The user submits the exact grant or revoke line alone in the issuing main chat within five minutes. The hook refreshes quota even inside the normal cache interval. A missing accountId, account conflict, changed low or policy, or stale sample can prevent changes. Some builds may never supply accountId. Never bypass a rejected preview. Check daily.policyRevision, threadGrant, sharedGrant, limit and left using read-only status after submission or a lost response. A message alone cannot prove a commit.
+
+For an optional check use `preview-test --profile` and have the user submit its exact test line. The next main-chat PostToolUse within five minutes of preview attempts one simulated 21% to 20% crossing. Normal accounting continues independently. Read status after that boundary. Written means hook output only. Ask the tester to confirm receipt separately. A crash may leave delivery uncertain. No turn is scheduled and no response is retried.
+
 ## Saving from a restricted workspace
 
 Run `node $entry preview --profile creditStep=5 'weeklyThresholds=30,15,5'` after selecting the installed entry below. Review the values and paste the complete Fuel Guard save line alone in the same main chat within five minutes. Only the trusted advisory UserPromptSubmit handler can apply that line. Use `node $entry status --profile --read-only` to verify the actual result before retrying. A stale policy, changed identity, missing hook, or expired preview requires checking status first. The checksum binds the request to the preview context and provides no proof of who sent the chat message. Treat any client able to submit prompts as able to request changes.
 
-Use a separate `preview --profile reconcile baseline=N used=N reset=N low=N` only with independent evidence. Temporary grants and revocations still require the explicit CLI and normal write access. No project mailbox, automatic elevation, global instructions or daemon are involved. If hooks cannot write, use ordinary PowerShell.
+Use a separate `preview --profile reconcile baseline=N used=N reset=N low=N` only with independent evidence. Use a separate temporary preview for a grant or revocation. No project mailbox, automatic elevation, global instructions or daemon are involved. If hooks cannot write, use ordinary PowerShell.
 
 ## Command line
 
@@ -20,7 +30,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.11\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.7.12\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

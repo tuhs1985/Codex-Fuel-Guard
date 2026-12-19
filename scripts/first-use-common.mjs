@@ -22,6 +22,12 @@ export function restrictedPreview(target,status,call){
   assert.throws(()=>fs.writeFileSync(path.join(target,'canary'),'fixture'),/EACCES|EPERM|EROFS/);
   const restricted=status('--read-only');
   assert.equal(restricted.readMode,'verified-copy',JSON.stringify(restricted));
+  const setup=JSON.parse(call('setup'));
+  assert.equal(setup.daily.left,null);
+  assert.equal(setup.coverage.fiveHour,'not-applicable');
+  assert.equal(setup.hooks.handlers.length,3);
+  assert.equal(JSON.parse(call('report')).plugin,setup.installation.version);
+  assert.match(JSON.parse(call('preview-test')).confirmation,/^Fuel Guard test /);
   const confirmation=JSON.parse(call('preview','creditStep=5','dailyLimit=15','weeklyThresholds=35,15,5')).confirmation;
   assert.equal(hash(path.join(target,'shadow.sqlite')),original);
   assert.equal(restricted.settings.creditStep,25);

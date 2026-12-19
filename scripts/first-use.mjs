@@ -258,6 +258,17 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   const target=path.join(home,'plugins','data','fuel-guard-preview-created-by-me-remote');
   ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',{extra:{ZIP:picker,DEST:folder}});
   assert.equal(hash(remote),hash(entry));
+  // Simulate a picker exposing only one read-only skill.
+  for(const visible of ['doctor','status']){
+    const file=path.join(folder,'skills','fuel-'+visible,'SKILL.md');
+    const text=fs.readFileSync(file,'utf8');
+    for(const sibling of ['configure','override']){
+      const link='../fuel-'+sibling+'/SKILL.md';
+      assert.ok(text.includes('('+link+')'));
+      assert.match(fs.readFileSync(path.resolve(path.dirname(file),link),'utf8'),
+        sibling==='configure'?/setup --profile/:/preview-override --profile/);
+    }
+  }
   for(const location of [folder,path.dirname(entry)]){
     assert.equal(fs.readFileSync(path.join(location,'LICENSE'),'utf8').trim().replaceAll('\r\n','\n'),
       fs.readFileSync(path.join(repo,'LICENSE'),'utf8').trim().replaceAll('\r\n','\n'));
@@ -306,6 +317,21 @@ test('picker ZIP and local marketplace coexist without borrowing settings, trust
   assert.deepEqual(status().settings.weeklyThresholds,[35,15,5]);
   assert.deepEqual(status().settings.thresholds,[20,10,5]);
   call('reconcile',day,'71','1',String(reset),'--from-ledger');
+  const active={...report.installation,data:target};
+  const read=async()=>({...fixtureReading(reset),accountId:'fixture-account'});
+  await api.observe({session_id:id,hook_event_name:'PostToolUse'},{dir:target,active,read,deliver:async()=>{}});
+  for(const value of ['floor=53','revoke']){
+    let preview;
+    run(acl,[target,'/deny','*S-1-1-0:(WD,AD)']);
+    try{
+      preview=JSON.parse(call('preview-override','thread',value));
+    }finally{run(acl,[target,'/remove:d','*S-1-1-0']);}
+    const prompt=preview.confirmation;
+    await api.observe({session_id:id,hook_event_name:'UserPromptSubmit',prompt},
+      {dir:target,active,read,deliver:async()=>{}});
+    assert.equal(status().daily.threadGrant,value==='revoke'?null:18);
+    assert.equal(status().daily.policyRevision,preview.revision);
+  }
   call('override',day,'thread','18','--user-authorized');
   assert.equal(status().daily.left,17);
   call('override',day,'thread','revoke','--user-authorized');
@@ -327,7 +353,7 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
   assert.match(result,/re-upgrade passed/);
 });
 test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.7.10';
+  const prior='0.7.11';
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
   const base=join('switch versions');

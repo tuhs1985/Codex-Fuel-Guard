@@ -102,17 +102,18 @@ function savedRecords(active){
 }
 
 export function hookEvidence(report,active,observation,now=Date.now()){
-  if(!active||report.status!=='unverified')return report;
+  if(!active)return report;
   const records=savedRecords(active);
   const trace=observation?.hookRuns;
   const handlers=expected.map(event=>{
     const fields=records?.get(event);
     const last=trace?.id===active.id&&trace.version===active.version?trace[event]:undefined;
     const at=Number.isSafeInteger(last)&&last>0&&last<=now?last:null;
-    return {event,status:'unverified',
+    return {event,status:report.handlers?.find(h=>h.event===event)?.status??'unverified',
       savedTrust:!records?'unknown':fields?.has('trusted_hash')&&fields.has('trusted_content_hash')?'recorded':'not-found',
       lastRun:at,activity:!at?'unobserved':now-at>90000?'stale':'fresh'};
   });
+  if(report.status!=='unverified')return Object.assign(report,{handlers});
   return {...report,reason:report.reason??'source-not-listed',handlers};
 }
 
@@ -146,6 +147,30 @@ export function storageReason(error){
 export function summary(report){
   const {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,readMode}=report;
   const {overrides,reconciled,...daily}=report.daily??{};
-  return {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,readMode,
+  return {deliveryTest:report.deliveryTest,health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,readMode,
     ...(report.daily?{daily}:{}),...(report.last?{lastHook:report.last.at}:{})};
+}
+
+// Construct a new document. Never redact a raw doctor response in place.
+export function shareReport(r){
+  const pick=(v,...list)=>list.includes(v)?v:'unknown';
+  const version=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)?v:'unknown';
+  const coverage=k=>pick(r.coverage?.[k],'fresh','stale','expired','not-applicable','unavailable');
+  const runtime=r.runtime,hooks=r.hooks;
+  return {
+    platform:pick(runtime?.platform,'win32','darwin','linux'),arch:pick(runtime?.arch,'arm64','x64'),
+    plugin:version(r.installation?.version),node:version(runtime?.version),cli:version(hooks?.cliVersion),
+    runtime:pick(runtime?.source,'external','bundled'),
+    health:pick(r.health,'healthy','degraded','stale','unavailable','storage-unavailable','unobserved'),
+    recovery:pick(r.recovery,'backed-up','pending','awaiting-hook','conflict'),
+    weekly:coverage('weekly'),fiveHour:coverage('fiveHour'),credits:coverage('credits'),
+    enumeration:pick(hooks?.reason??hooks?.status,'unverified','ready','attention','source-not-listed',
+      'codex-not-found','app-server-start','hooks-read'),
+    handlers:expected.map(event=>{
+      const h=Array.isArray(hooks?.handlers)&&hooks.handlers.find(x=>x?.event===event);
+      return {event,live:pick(h?.status,'trusted','unverified','duplicate','disabled','entry-mismatch','missing','review-required'),
+        saved:pick(h?.savedTrust,'recorded','not-found'),activity:pick(h?.activity,'fresh','stale','unobserved')};
+    }),
+    test:pick(r.deliveryTest?.output,'none','expired','armed','written','uncertain'),receipt:'unverified'
+  };
 }
