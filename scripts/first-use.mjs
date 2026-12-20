@@ -400,11 +400,10 @@ test('installed ZIP migrates and rolls back synthetic v0.3.3 accounting',()=>{
     PATH:cleanPath+';'+git,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:join('empty.gitconfig')}});
   assert.match(legacy,/PASS 0.7.9/);
 });
-test('switch installed ZIP versions and restore the previous policy snapshot',()=>{
-  const prior='0.8.0';
+for(const prior of ['0.8.0','0.8.4','0.8.6'])test('upgrade and reconcile rollback from '+prior,()=>{
   const previous=path.join(repo,'dist','fuel-guard-'+prior+'-windows.zip');
   assert.equal(hash(previous),fs.readFileSync(previous+'.sha256','utf8').split(/\s/)[0]);
-  const base=join('switch versions');
+  const base=join('switch versions '+prior);
   const sandbox=path.join(base,'home');
   const catalog=path.join(base,'catalog');
   const dir=path.join(sandbox,'plugins','data','fuel-guard-preview-fuel-guard-lab');
@@ -415,7 +414,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
     if(fs.existsSync(catalog))fs.renameSync(catalog,path.join(fs.mkdtempSync(path.join(base,'prior-')),'catalog'));
     ps('Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST',
       {extra:{...extra,ZIP:archive,DEST:catalog}});
-    audit(catalog,{legacy080:v==='0.8.0'});
+    audit(catalog,{legacy080:v==='0.8.0',prior:v===prior?v:null});
     if(first)run(codex,['plugin','marketplace','add',catalog],{extra});
     const {installedPath}=JSON.parse(run(codex,['plugin','add',plugin,'--json'],{extra}));
     const expected=path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',v);
@@ -430,7 +429,7 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   const reset=Math.floor(Date.now()/1000)+86400;
   run(process.execPath,['--input-type=module','-e',`import {observe} from './plugin.mjs';
     await observe({session_id:process.env.CODEX_THREAD_ID,hook_event_name:'PostToolUse'},{
-      read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{
+      now:()=>Date.now()-35000,read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{
         windowDurationMins:10080,usedPercent:30,resetsAt:Number(process.env.RESET)}}})});`],
       {cwd:path.dirname(priorEntry),extra:{...extra,RESET:String(reset)}});
   const copy=(from,to)=>{
@@ -443,19 +442,40 @@ test('switch installed ZIP versions and restore the previous policy snapshot',()
   old('reconcile',date,'74','4',String(reset),'--from-ledger');
   const saved=path.join(base,'before');
   copy(dir,saved);
+  const partial=path.join(base,'partial');
+  fs.mkdirSync(partial);
+  fs.copyFileSync(priorEntry,path.join(partial,'plugin.mjs'));
+  assert.throws(()=>audit(partial));
+  assert.equal(old('status').daily.left,6);
+  const neighbor=path.join(sandbox,'plugins','cache','other-source','other-plugin','1.0.0');
+  fs.mkdirSync(neighbor,{recursive:true});
+  const sentinel=path.join(neighbor,'plugin.mjs');
+  fs.writeFileSync(sentinel,'// unrelated');
   const current=install(zip,version);
   assert.equal(current('status').settings.creditStep,75);
   assert.equal(current('status').daily.left,6);
   current('configure',date,'--user-authorized','creditStep=50');
   assert.equal(current('status').settings.creditStep,50);
+  run(process.execPath,['--input-type=module','-e',`import {observe} from './plugin.mjs';
+    await observe({session_id:process.env.CODEX_THREAD_ID,hook_event_name:'PostToolUse'},{
+      read:async()=>({rateLimits:{limitId:'codex',planType:'pro',primary:{
+        windowDurationMins:10080,usedPercent:33,resetsAt:Number(process.env.RESET)}}})});`],
+      {cwd:path.join(sandbox,'plugins','cache','fuel-guard-lab','fuel-guard-preview',version),extra:{...extra,RESET:String(reset)}});
+  assert.equal(current('status').daily.left,3);
+  const latest=path.join(base,'latest');
+  copy(dir,latest);
   install(previous,prior);
   const restored=path.join(base,'restored');
   copy(saved,restored);
   const result=JSON.parse(run(process.execPath,[priorEntry,'status',restored],{extra}));
   assert.equal(result.settings.creditStep,75);
-  assert.equal(result.daily.left,6);
+  assert.equal(result.daily.left,6); // stale backup must never be used as live balance
+  const after=JSON.parse(run(process.execPath,[priorEntry,'status',latest],{extra}));
+  assert.equal(after.daily.left,3);
+  assert.equal(after.settings.creditStep,50);
   run(codex,['plugin','remove',plugin],{extra});
   run(codex,['plugin','marketplace','remove','fuel-guard-lab'],{extra});
+  assert.equal(fs.readFileSync(sentinel,'utf8'),'// unrelated');
 });
 test('uninstall removes callbacks in both projects and preserves independent instructions and recoverable data',async()=>{
   const {doctor}=await import(pathToFileURL(entry));

@@ -85,6 +85,11 @@ export function audit(dir,options){
     hashes.set(name,createHash('sha256').update(data).digest('hex'));
   }
   for(const file of approved){
+    if(file===plugin+'reliability.mjs'&&['0.8.4','0.8.6'].includes(options?.prior)){
+      const manifest=JSON.parse(fs.readFileSync(path.join(dir,plugin,'.codex-plugin/plugin.json')));
+      if(manifest.version!==options.prior||hashes.has(file))throw Error('Unexpected prior package');
+      continue;
+    }
     if(options?.legacy076&&file===plugin+'LICENSE')continue;
     if((file===plugin+'reliability.mjs'||file===plugin+'handoff.mjs'||file==='docs/device-handoff.md')&&(options?.legacy076||options?.legacy080)){
       const manifest=JSON.parse(fs.readFileSync(path.join(dir,plugin,'.codex-plugin/plugin.json')));

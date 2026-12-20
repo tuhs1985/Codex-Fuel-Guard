@@ -178,3 +178,18 @@ export function shareReport(r){
     test:pick(r.deliveryTest?.output,'none','expired','armed','written','uncertain'),receipt:'unverified'
   };
 }
+
+export function nextAction({hooks,health,reason,recovery,daily,installation}){
+  if(recovery==='conflict')return 'Preserve both ledger files and reconcile the conflicting records before editing settings.';
+  if(health==='storage-unavailable')return reason==='busy'?'Retry after concurrent writes finish.':'Check profile storage access in a local terminal. Preserve the existing ledger.';
+  if(hooks?.otherEnabled?.length)return 'Disable duplicate Fuel Guard registrations and check the active source.';
+  if(hooks?.reason==='codex-not-found'||reason==='codex-not-found')return 'Check the Codex executable against the platform prerequisites.';
+  if(hooks?.status==='attention')return 'Review the source, enabled state and trust of each handler in Settings → Hooks.';
+  if(health==='stale'||health==='unavailable'||reason==='timeout')return 'Check Codex sign-in and retry after the next ordinary tool use.';
+  if(hooks?.handlers?.some(h=>h.activity!=='fresh'))return 'Check hook activity after a new session, prompt and ordinary tool use.';
+  if(hooks?.status==='unverified')return 'Verify live trust in Settings → Hooks. Saved trust and execution are separate evidence.';
+  if(daily?.status==='unconfigured')return 'Choose daily pacing or disable it in Fuel Configure.';
+  if(health!=='healthy')return 'Review coverage and recovery in Fuel Doctor.';
+  if(installation?.otherCached?.length)return 'Check the enabled source before removing older cached versions.';
+  return 'No action needed for observed coverage.';
+}

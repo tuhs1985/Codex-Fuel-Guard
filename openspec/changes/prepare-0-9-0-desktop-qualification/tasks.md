@@ -12,17 +12,17 @@ See [0.8.7 local results and remaining field checks](../../../docs/validation-0.
 
 ## 1B. 0.8.8 — Runtime and distribution
 - [x] 1B.1 Inventory the supported runtime contract, current uploader and extraction constraints, and existing prototype hashes for all four targets. [Inventory](../../../docs/runtime-inventory-0.8.8.md)
-- [ ] 1B.2 Document the trust chain, licenses, notices, patch owner and withdrawal procedure for each viable runtime. Record rejected options and reasons.
-- [ ] 1B.3 Build isolated candidates for eligible targets alongside external Node 24 controls. Verify architecture, SQLite, absent PATH, tampering, symlinks, missing files and denied execution.
+- [x] 1B.2 Document the trust chain, licenses, notices, patch owner and withdrawal procedure for each viable runtime. Record rejected options and reasons.
+- [x] 1B.3 Build isolated candidates for eligible targets alongside external Node 24 controls. Verify architecture, SQLite, absent PATH, tampering, symlinks, missing files and denied execution.
 - [ ] 1B.4 Obtain GUI upload, post-extraction permissions and native launch evidence with no system Node before enabling any bundled target. Cross-reference legacy task 2.2.
-- [ ] 1B.5 Publish a local runtime decision matrix and run automated qualification on the selected variants. Default unresolved targets to external Node.
+- [x] 1B.5 Publish a local runtime decision matrix and run automated qualification on the selected variants. Default unresolved targets to external Node.
 
 ## 2. 0.8.8 — First use and upgrades
-- [ ] 2.1 Write platform-specific picker and preflight guidance, including prerequisites when skills cannot launch and import versus installation.
-- [ ] 2.2 Implement concise next-action diagnostics for dependency, storage, source, trust and activity states. Exercise missing, conflicting and stale evidence.
-- [ ] 2.3 Verify all four skills and three hooks without global AGENTS.md in disposable profiles. Cover cancel, consent, readback, local-day changes, plan differences and unauthorized workers.
-- [ ] 2.4 Rehearse upgrade from 0.8.4 and 0.8.6, interrupted switch, duplicate source, rollback after intervening usage and uninstall with unrelated plugins intact.
-- [ ] 2.5 Run qualification, compare permission prompts and document remaining manual steps and platform gaps.
+- [x] 2.1 Write platform-specific picker and preflight guidance, including prerequisites when skills cannot launch and import versus installation.
+- [x] 2.2 Implement concise next-action diagnostics for dependency, storage, source, trust and activity states. Exercise missing, conflicting and stale evidence.
+- [x] 2.3 Verify all four skills and three hooks without global AGENTS.md in disposable profiles. Cover cancel, consent, readback, local-day changes, plan differences and unauthorized workers.
+- [x] 2.4 Rehearse upgrade from 0.8.4 and 0.8.6, interrupted switch, duplicate source, rollback after intervening usage and uninstall with unrelated plugins intact.
+- [x] 2.5 Run qualification, compare permission prompts and document remaining manual steps and platform gaps.
 
 ## 3. 0.8.9 — Performance and private evidence
 - [ ] 3.1 Add local benchmark instrumentation and capture the 0.8.6 baseline with ten measured runs after warm-up.

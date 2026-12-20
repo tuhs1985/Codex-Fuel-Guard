@@ -98,6 +98,22 @@ try{
     assert.ok(r.status>0,r.stderr);
     assert.match(r.stderr,/missing|blocked|integrity|verification failed/i);
   };
+  assert.equal(run(runtime,['-e',"new (require('node:sqlite').DatabaseSync)(':memory:').close();console.log(process.arch)"]),process.arch);
+  if(win){
+    const folder=path.dirname(runtime),other=path.join(lab,'redirect');
+    fs.renameSync(folder,other);
+    fs.symlinkSync(other,folder,'junction');
+    try{reject();}finally{fs.unlinkSync(folder);fs.renameSync(other,folder);}
+    assert.equal(fs.statSync(runtime).nlink,1);
+    const sid=run('whoami.exe',['/user','/fo','csv','/nh']).match(/S-1-[0-9-]+/)[0];
+    run('icacls.exe',[runtime,'/deny','*'+sid+':(X)']);
+    try{
+      const denied=spawnSync(runtime,['-v'],opts);
+      assert.ok(['EPERM','EACCES'].includes(denied.error?.code),String(denied.error));
+      const blocked=spawnSync(shell,[...flags,statusCmd],opts);
+      assert.ok(blocked.status>0&&!blocked.stdout.trim());
+    }finally{run('icacls.exe',[runtime,'/remove:d','*'+sid]);}
+  }
   if(!win){fs.chmodSync(runtime,0o644);reject();fs.chmodSync(runtime,0o755);}
   fs.unlinkSync(runtime);
   fs.writeFileSync(runtime,'corrupt',{mode:0o755});

@@ -50,3 +50,16 @@ test('status excludes other threads and separates sample freshness from hook act
   const redacted=summary({...failure,daily:{overrides:[{issuer:id}],reconciled:{issuer:id}},history:[id]});
   assert.doesNotMatch(JSON.stringify(redacted),/private-user|sensitive/);
 });
+
+test('next action distinguishes dependencies, storage, duplicate sources, trust and activity',async()=>{
+  const {nextAction}=await import('../src/diagnostics.mjs');
+  const healthy={health:'healthy'};
+  for(const [input,text] of [
+    [{health:'storage-unavailable'},/storage/],[{recovery:'conflict'},/conflicting/],
+    [{health:'stale'},/retry/],[{reason:'codex-not-found'},/executable/],
+    [{hooks:{otherEnabled:['other']}},/duplicate/],[{hooks:{status:'attention'}},/trust/],
+    [{hooks:{status:'unverified',handlers:[{activity:'fresh',savedTrust:'recorded'}]}},/live trust/],
+    ...['unobserved','stale'].map(activity=>[{hooks:{handlers:[{activity}]}},/ordinary tool/]),
+    [healthy,/No action/]
+  ])assert.match(nextAction(input),text);
+});

@@ -16,7 +16,10 @@ const inputs=path.join(repo,'.local','runtime-0711');
 const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const stage=fs.mkdtempSync(path.join(inputs,'lab-'));
 console.log(stage);
+const args=process.argv.slice(2);
+if(args.length)assert.ok(args.length===1&&Object.keys(targets).some(t=>args[0]==='--target='+t),'Invalid target');
 for(const [name,target] of Object.entries(targets)){
+  if(args.length&&args[0]!=='--target='+name)continue;
   const pin=pins[name],win=target.os==='win32';
   assert.equal(sha(path.join(inputs,pin.archive)),pin.archiveHash);
   const extracted=path.join(inputs,pin.archive.replace(/\.(zip|tar.gz|tar.xz)$/,''));

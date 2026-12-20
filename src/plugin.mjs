@@ -18,7 +18,7 @@ try{
 import {applyPolicy,preview,confirmPolicy} from './confirmation.mjs';
 import {readSnapshot} from './snapshot.mjs';
 import {checkpointDay,restoreDay} from './recovery.mjs';
-import {shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
+import {nextAction,shareReport,summary,inspectHooks,storageReason,installation,otherCopies} from './diagnostics.mjs';
 import {settings,parseChanges} from './settings.mjs';
 import {Guard,hookIdentity,explicitCodexBucket} from './core.mjs';
 import {AppServer} from './protocol.mjs';
@@ -766,6 +766,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
         catch{result.installation.otherCached=null;}
       }
     }
+    if(command!=='report')result.nextAction=nextAction(result);
     console.log(JSON.stringify(command==='report'?shareReport(result):result,null,2));
   }else if(process.argv[2]&&process.argv[2]!=='--advisories'){
     throw Error('Unknown command. Use setup, status, doctor, report, preview, preview-override, preview-waiver, preview-test, configure, reconcile, override or arm-test.');
