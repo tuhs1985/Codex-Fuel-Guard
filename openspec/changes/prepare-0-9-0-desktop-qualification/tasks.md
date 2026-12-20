@@ -25,12 +25,12 @@ See [0.8.7 local results and remaining field checks](../../../docs/validation-0.
 - [x] 2.5 Run qualification, compare permission prompts and document remaining manual steps and platform gaps.
 
 ## 3. 0.8.9 — Performance and private evidence
-- [ ] 3.1 Add local benchmark instrumentation and capture the 0.8.6 baseline with ten measured runs after warm-up.
-- [ ] 3.2 Optimize the measured bottleneck and repeat on the same host. Report the 1,980 ms p95 goal, 2,200 ms budget, misses, read count and per-recipient deliveries.
-- [ ] 3.3 Stress cold and cached bursts, stalled output, process exits, concurrent grants, resets and recovery. Retain reproductions and rerun 0.8.6 mutations.
-- [ ] 3.4 Implement opt-in preview, cancellation and local export with the design's allowlist. Test seeded secrets, paths, identifiers, prompt text, nested fields and malformed inputs.
-- [ ] 3.5 Validate private imports against target, version and archive hash. Test replay, conflicts, blocked cases, simulation and attempted self-approval.
-- [ ] 3.6 Run qualification and keep benchmark and redaction results separate from independent review.
+- [x] 3.1 Add local benchmark instrumentation and capture the 0.8.6 baseline with ten measured runs after warm-up.
+- [x] 3.2 Optimize the measured bottleneck and repeat on the same host. Report the 1,980 ms p95 goal, 2,200 ms budget, misses, read count and per-recipient deliveries.
+- [x] 3.3 Stress cold and cached bursts, stalled output, process exits, concurrent grants, resets and recovery. Retain reproductions and rerun 0.8.6 mutations.
+- [x] 3.4 Implement opt-in preview, cancellation and local export with the design's allowlist. Test seeded secrets, paths, identifiers, prompt text, nested fields and malformed inputs.
+- [x] 3.5 Validate private imports against target, version and archive hash. Test replay, conflicts, blocked cases, simulation and attempted self-approval.
+- [x] 3.6 Run qualification and keep benchmark and redaction results separate from independent review.
 
 ## 4. 0.9.0 — Candidate qualification
 - [ ] 4.1 Freeze a clean candidate, verify checksums, rerun full Windows qualification and portable CI, and prepare exact-archive kits with rollback instructions.

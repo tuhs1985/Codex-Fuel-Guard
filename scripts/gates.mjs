@@ -16,7 +16,9 @@ export function functional(tap,incidents,platform){
       Number(tap.match(/^# skipped (\d+)/m)?.[1])===skipped.length&&/^# todo 0$/m.test(tap)};
 }
 
-export const checks=['install','trust','execution','quota','configure','warningOnce','restart','isolation','uninstall'];
+export const checks=['install','trust','execution','quota','configure','warningOnce','restart','isolation','uninstall',
+  'guiImport','sessionStart','userPromptSubmit','postToolUse','status','doctor','override','permissionReview',
+  'upgrade','pairedRollback','ordinaryReceipt','persistentReceipt','persistentOnce','extensionRequest','userDecision'];
 // Counts are independently reviewed for this exact native archive. A synthetic
 // run, missing day or rounded percentage must never pass the field gate.
 export function fieldReady(field){

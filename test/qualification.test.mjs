@@ -28,6 +28,11 @@ test('missing, simulated, stale, unreviewed or incomplete evidence blocks promot
       ...Object.fromEntries(checks.map(k=>[k,'pass']))};
   }
   assert.ok(check().stable);
+  for(const key of checks){
+    delete review.targets['linux-x64'][key];
+    assert.equal(check().rc,false);
+    review.targets['linux-x64'][key]='pass';
+  }
   const row=review.targets['macos-arm64'];
   for(const [key,value] of Object.entries({field:null,kind:'simulation',reviewed:false,independent:false,sha256:'b'.repeat(64),restart:'blocked'})){
     const prior=row[key];row[key]=value;

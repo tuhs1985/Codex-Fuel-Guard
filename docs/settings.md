@@ -1,6 +1,6 @@
 # Settings and migration
 
-In 0.8.8 send the confirmation by itself in the issuing main chat. Settings (including combined edits), ledger reconciliation and synthetic tests tolerate one final LF or CRLF added by the client. Extra spaces, blank lines, quotes and commentary are rejected. Grants, revocations, waivers and withdrawals still require the exact line without a newline. Verify the saved policy or armed test before continuing. If nothing changed, check hook activity and request a fresh preview. Never infer permission from a failed confirmation.
+In 0.8.9 send the confirmation by itself in the issuing main chat. Settings (including combined edits), ledger reconciliation and synthetic tests tolerate one final LF or CRLF added by the client. Extra spaces, blank lines, quotes and commentary are rejected. Grants, revocations, waivers and withdrawals still require the exact line without a newline. Verify the saved policy or armed test before continuing. If nothing changed, check hook activity and request a fresh preview. Never infer permission from a failed confirmation.
 
 Use the plugin's setup action where available or open Fuel Guard Settings (fuel-configure) in the skill picker. The guided menu runs in chat. It displays the current policy, lets you choose multiple edits and previews changes before saving. Using it involves a normal conversation. Background monitoring remains inference-free.
 
@@ -42,7 +42,7 @@ Use the packaged plugin.mjs with Node.js 24. In ordinary PowerShell, set the fol
 $base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 # Use the source from the installed skill path. The CLI catalog uses fuel-guard-lab.
 $source = "created-by-me-remote"
-$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.8.8\plugin.mjs"
+$entry = "$base\plugins\cache\$source\fuel-guard-preview\0.8.9\plugin.mjs"
 node $entry doctor --profile --hooks --read-only
 ```
 

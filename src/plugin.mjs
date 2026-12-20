@@ -157,8 +157,8 @@ async function refresh(read,end,timing){
 // Avoid a full Windows timer tick at each writer handoff. Yield between
 // retries so in-process readers and the quota deadline can still run.
 async function acquire(db,end){
-  db.exec('PRAGMA busy_timeout=1');
-  let wal=false,fast=false;
+  db.exec('PRAGMA busy_timeout=0');
+  let wal=false;
   while(remaining(end)>0){
     try{
       // Readers can retain an old snapshot while the hook commits its
@@ -173,13 +173,10 @@ async function acquire(db,end){
     }
     catch(e){
       if(e.errcode!==5)throw e;
-      // During the final handoffs a Windows sleep can cost 15 ms per
-      // writer. Briefly yield without sleeping near the deadline.
-      if(!fast&&remaining(end)<180){
-        db.exec('PRAGMA busy_timeout=0');
-        fast=true;
-      }
-      await new Promise(resolve=>setImmediate(resolve));
+      // Let other callbacks run while SQLite is busy. Stagger contenders
+      // instead of synchronously sleeping each writer on the OS timer tick.
+      if(remaining(end)>180)await new Promise(resolve=>setTimeout(resolve,2+process.pid%5));
+      else await new Promise(resolve=>setImmediate(resolve));
     }
   }
   throw Error('lock-timeout');

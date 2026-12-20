@@ -172,6 +172,8 @@ test('1,000 retained sessions, 32 overlapping requests, one cold refresh and 16 
   const notices=rows.filter(r=>r.delivered.length);
   assert.equal(notices.length,16);
   assert.equal(new Set(notices.map(r=>r.id)).size,16);
+  const cached=await Promise.all(Array.from({length:32},(_,i)=>child(dir,{id:'session-'+(i%16),n:20,at:at+1})));
+  assert.ok(cached.every(r=>!r.error&&r.delivered.length===0));
   assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
   assert.equal(doctor(dir,at).daily.left,0);
   assert.ok(times[31]<3000);
