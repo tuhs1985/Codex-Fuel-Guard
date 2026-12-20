@@ -16,6 +16,12 @@ Status omits other users' grant logs. Full doctor output can reveal local identi
 
 Only an explicit local terminal command exports a private FG1 line. The encoded record is readable and includes percentages, daily period times, time zone and a day-specific account and policy comparison value. It is sensitive. Treat it like a private spending record. Never send it to a model, paste it into support messages or save it in a project. Each transfer operation checks a fresh rate-limit response through the local Codex client. The handoff itself stays local unless you carry it elsewhere. The destination stores merged minima and reconciliation metadata. No raw transfer line is retained by the plugin.
 
+## Local reliability
+
+The plugin stores up to 30 local dates of aggregate refresh and failure statistics in reliability.sqlite in the same private profile. A separate database lets it count a timeout on the accounting database. Aggregates include counters, coarse timing bins, the last successful read and outage timestamps. They contain no quota values, prompts, project paths or account or thread identifiers.
+
+Detailed troubleshooting is off by default. Explicit opt-in stores at most 100 timestamped outcomes with numeric stage durations for one hour. Off clears events. Expired events are hidden immediately and removed on the next metrics write. Aggregate dates also age out on activity. SQLite file deletion and expiry are not secure erasure. No report is sent automatically.
+
 ## Sharing diagnostics
 
 Ask Fuel Doctor for a local support report or run `report --profile` from the installed launcher. Review the JSON yourself before copying it. No automatic submission occurs. Only platform, architecture, versions, runtime class, health categories, hook evidence and synthetic output status are included. Receipt remains unverified until confirmed separately. Unknown fields are omitted or classified as unknown. Never attach raw status, setup, doctor, confirmations, grant logs, receipt codes, private backups or accounting handoffs. Grant and revoke prompts are visible in chat. The guided test stores a recipient timestamp and source in SQLite plus a short-lived claim with hashed receipt evidence.

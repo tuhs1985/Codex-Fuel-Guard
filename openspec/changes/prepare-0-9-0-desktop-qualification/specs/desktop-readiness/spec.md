@@ -61,3 +61,22 @@ The release process SHALL require the complete target matrix and existing qualif
 #### Scenario: Candidate rebuilt
 - **WHEN** a picker changes after testing
 - **THEN** only evidence matching its new hash can satisfy that target's native checks
+
+### Requirement: Local release reliability
+Fuel Guard SHALL count actual hook refresh outcomes separately from cached calls, summarize the most recent 30 local dates and preserve the accounting deadline. Detailed diagnostic events MUST be opt-in, bounded, local and excluded from support exports.
+
+#### Scenario: Transient timeout
+- **WHEN** a single refresh times out with recent usable coverage and then succeeds
+- **THEN** diagnostics count a failure and recovery without sending chat notices or treating stale data as fresh
+
+#### Scenario: Sustained outage
+- **WHEN** actual reads fail repeatedly
+- **THEN** affected recipients receive one warning and one restoration after recovery, with no repeats on cache hits
+
+#### Scenario: Consent expires
+- **WHEN** troubleshooting expires or is disabled
+- **THEN** details are unavailable, collection stops and the next metrics write removes retained events while aggregates continue
+
+#### Scenario: Missing field record
+- **WHEN** native evidence lacks reviewed reliability for the exact candidate
+- **THEN** automated success alone cannot satisfy the RC gate

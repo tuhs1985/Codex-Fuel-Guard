@@ -147,7 +147,11 @@ export function storageReason(error){
 export function summary(report){
   const {health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,readMode}=report;
   const {overrides,reconciled,...daily}=report.daily??{};
-  return {deliveryTest:report.deliveryTest,health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,readMode,
+  const stats=report.reliability;
+  const reliability=stats&&{status:stats.status,today:stats.today,lastSuccess:stats.lastSuccess,
+    consecutiveFailures:stats.consecutiveFailures,outageMs:stats.outageMs,detailsUntil:stats.detailsUntil,
+    missedRefreshWrites:stats.missedRefreshWrites};
+  return {reliability,deliveryTest:report.deliveryTest,health,mode,plan,coverage,sample,settings,observation,recovery,windows,credits,reason,storageCheck,storage,readMode,
     ...(report.daily?{daily}:{}),...(report.last?{lastHook:report.last.at}:{})};
 }
 

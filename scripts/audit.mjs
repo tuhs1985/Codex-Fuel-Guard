@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 
 const plugin='plugins/fuel-guard-preview/';
-const modules=['plugin','confirmation','handoff','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
+const modules=['plugin','reliability','confirmation','handoff','snapshot','allowance','settings','recovery','diagnostics','core','credits','discovery','protocol'];
 const approved=new Set([
   '.agents/plugins/marketplace.json','README.md','PRIVACY.md','NOTICES.md',
   ...['settings','diagnostics','compatibility','distribution','device-handoff'].map(x=>'docs/'+x+'.md'),
@@ -86,7 +86,7 @@ export function audit(dir,options){
   }
   for(const file of approved){
     if(options?.legacy076&&file===plugin+'LICENSE')continue;
-    if((file===plugin+'handoff.mjs'||file==='docs/device-handoff.md')&&(options?.legacy076||options?.legacy080)){
+    if((file===plugin+'reliability.mjs'||file===plugin+'handoff.mjs'||file==='docs/device-handoff.md')&&(options?.legacy076||options?.legacy080)){
       const manifest=JSON.parse(fs.readFileSync(path.join(dir,plugin,'.codex-plugin/plugin.json')));
       if(manifest.version!==(options.legacy076?'0.7.6':'0.8.0')||hashes.has(file))
         throw Error('Unexpected rollback package');

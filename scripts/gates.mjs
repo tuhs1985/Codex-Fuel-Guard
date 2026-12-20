@@ -17,6 +17,25 @@ export function functional(tap,incidents,platform){
 }
 
 export const checks=['install','trust','execution','quota','configure','warningOnce','restart','isolation','uninstall'];
+// Counts are independently reviewed for this exact native archive. A synthetic
+// run, missing day or rounded percentage must never pass the field gate.
+export function fieldReady(field){
+  if(field?.source!=='native-workload'||field.reviewed!==true||field.consecutiveFailures!==0||
+     field.missedRefreshWrites!==0||!Array.isArray(field.days)||field.days.length<2||field.days.length>30)return false;
+  const seen=new Set();
+  let total=0,ok=0;
+  for(const d of field.days){
+    if(typeof d?.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||seen.has(d.date)||
+      !Number.isFinite(Date.parse(d.date))||new Date(d.date).toISOString().slice(0,10)!==d.date||
+      !Number.isSafeInteger(d.attempts)||d.attempts<=0||!Number.isSafeInteger(d.successes)||
+      d.successes<0||d.successes>d.attempts)return false;
+    seen.add(d.date);
+    total+=d.attempts;
+    ok+=d.successes;
+  }
+  return total>=100&&Number.isSafeInteger(total*100)&&ok*100>=total*99;
+}
+
 export function gates(results,version,hashes,review,clean){
   const development=results.functional===true;
   const alpha=development&&results.stress===true&&results.handoff===true&&results.mutations===true;
@@ -25,7 +44,7 @@ export function gates(results,version,hashes,review,clean){
     const row=review?.targets?.[target];
     return !row||row.kind!=='native-desktop'||row.independent!==true||row.reviewed!==true||
       !/^[a-f0-9]{64}$/.test(hashes[target]??'')||row.sha256!==hashes[target]||
-      !checks.every(key=>row[key]==='pass');
+      !fieldReady(row.field)||!checks.every(key=>row[key]==='pass');
   });
   const rc=beta&&clean===true&&review?.version===version&&!missing.length;
   return {development,alpha,beta,rc,stable:rc&&review.openCritical===0,missing};

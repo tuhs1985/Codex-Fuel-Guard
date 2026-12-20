@@ -1,3 +1,4 @@
+import {recordMetric,reliability,setDiagnostics,startTiming} from './reliability.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
@@ -117,18 +118,28 @@ function failure(dir,reason,start){
   }catch{/* No writable diagnostic location. Hook must still exit quietly. */}
 }
 
-export async function snapshot(signal){
+export async function snapshot(signal,timing){
+  let start=performance.now();
+  function stage(name){
+    if(!timing)return;
+    if(timing.stage)timing[timing.stage]=performance.now()-start;
+    start=performance.now();
+    if(name)timing.stage=name;
+  }
+  stage('discovery');
   const executable=discoverCodex();
   const rpc=new AppServer({executable});
   const close=()=>rpc.close();
   signal.addEventListener('abort',close,{once:true});
   try{
+    stage('connect');
     await rpc.connect();
+    stage('quota');
     return await rpc.rpc('account/rateLimits/read');
-  }finally{signal.removeEventListener('abort',close);close();}
+  }finally{stage();signal.removeEventListener('abort',close);close();}
 }
 
-async function refresh(read,end){
+async function refresh(read,end,timing){
   const controller=new AbortController();
   let timer;
   try{
@@ -138,7 +149,7 @@ async function refresh(read,end){
       new Promise((_,reject)=>{
         timer=setTimeout(()=>{reject(Error('quota-timeout'));controller.abort();},ms);
       }),
-      read(controller.signal)
+      read(controller.signal,timing)
     ]);
   }finally{clearTimeout(timer);}
 }
@@ -206,14 +217,17 @@ async function outputWithinBudget(deliver,message,end){
 }
 
 const ledgerIssue='daily balance unverified. Reconcile with the shared ledger';
+function covered(record,state,now){
+  const fresh=w=>w?.available&&w.seenAt<=now&&now-w.seenAt<=90000&&(!w.resetsAt||now<w.resetsAt*1000);
+  return fresh(state.windows['codex:10080'])&&(record.plan.weeklyOnly||fresh(state.windows['codex:300']));
+}
 function monitoring(record,state,now,name){
   if(record.failed)return record.readerError==='codex-not-found'?'Codex executable missing. Check PATH and restart Codex':'quota unavailable';
   const d=daily(record,state,now);
   if(d.reason==='ledger-required')return ledgerIssue;
   if(d.status==='unknown'||(d.status==='uninitialized'&&name!=='SessionStart'))
     return 'daily allowance unavailable';
-  const fresh=w=>w?.available&&w.seenAt<=now&&now-w.seenAt<=90000&&(!w.resetsAt||now<w.resetsAt*1000);
-  if(!fresh(state.windows['codex:10080'])||(!record.plan.weeklyOnly&&!fresh(state.windows['codex:300'])))
+  if(!covered(record,state,now))
     return 'quota coverage incomplete';
 }
 
@@ -276,8 +290,14 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const cached=!authority&&!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
       localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
+      const timing=startTiming(dir,t);
+      let attemptedRead=false;
+      const refreshStart=performance.now();
       try{
-        const raw=await refresh(read,end);
+        const raw=await refresh((signal,clock)=>{
+          attemptedRead=true;
+          return read(signal,clock);
+        },end,timing);
         const observed=now();
         if(observed<=guard.state.lastSample)throw Error('clock-regression');
         guard.update(raw,observed);
@@ -294,8 +314,15 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
           ['quota-timeout','clock-regression'].includes(e.message)?e.message:'quota-read';
         failure(dir,record.readerError,start);
       }
+      const elapsedMs=performance.now()-refreshStart;
       record.at=now();
+      record.timeoutStreak=record.failed&&record.readerError==='quota-timeout'?
+        (record.timeoutStreak??0)+1:0;
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
+      const reason=record.failed?record.readerError:
+        !covered(record,guard.state,record.at)?'coverage':null;
+      record.metricsMissed=(record.metricsMissed??0)+(recordMetric(dir,record.at,
+        attemptedRead?{reason,elapsedMs,timing}:{reason:'budget-exhausted'})?0:1);
       db.prepare('DELETE FROM recipients WHERE seen < ?').run(t-30*86400000);
       guard.prune(t);
       if(record.receiptSweep!==localDay(t)&&remaining(end)>100){
@@ -378,7 +405,11 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     }
     const marker=outageFile(dir,id);
     const storageDown=deliver&&fs.existsSync(marker);
-    if(deliver){
+    // A cache hit is not a second timeout. Do not clear an earlier outage
+    // until a genuine successful reading. Missing coverage fails visibly.
+    const quietTimeout=record.failed&&record.timeoutStreak===1&&
+      record.readerError==='quota-timeout'&&!authority&&covered(record,state,now())&&!storageDown;
+    if(deliver&&!quietTimeout){
       const issue=monitoring(record,state,now(),name);
       if(!issue&&daily(record,state,now()).status==='unconfigured'&&!session.policyNotice){
         advice.push('[FUEL GUARD] Daily limit unconfigured. Verify the shared ledger, then set a limit or confirm off.');
@@ -441,8 +472,10 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(storageDown)try{fs.unlinkSync(marker);}catch{}
     return {unavailable:record.failed,advice};
   }catch(e){
-    failure(dir,e.message==='lock-timeout'?'lock-timeout':phase,start);
+    const reason=e.message==='lock-timeout'?'lock-timeout':phase;
+    failure(dir,reason,start);
     db?.close();db=null;
+    if(reason!=='identity')recordMetric(dir,now(),{reason});
     if(phase==='storage'&&identity&&deliver&&!attempted&&remaining(end)>0)
       await storageAlert(dir,identity.id,event.hook_event_name,deliver,end);
     throw e;
@@ -541,6 +574,14 @@ function checkEmptyStorage(dir,result,probe){
 }
 
 export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options={}){
+  const report=accountReport(dir,now,id,options);
+  if(dir&&path.isAbsolute(dir)){
+    report.reliability={...reliability(dir,now,options.details),missedRefreshWrites:report.metricsMissed??0};
+    delete report.metricsMissed;
+  }
+  return report;
+}
+function accountReport(dir,now,id,options){
   const direct=readReport(dir,now,id,options);
   if(direct.reason!=='access-or-open-denied'||!fs.existsSync(database(dir)))return direct;
   try{
@@ -625,7 +666,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       ['unknown','unconfigured','uninitialized'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
       !last||result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
+    return {...result,metricsMissed:record.metricsMissed,reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket,resetsAt})=>({minutes,remaining,bucket,resetsAt})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}
@@ -646,7 +687,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     if(process.argv[3]==='--profile')process.argv[3]=active.data;
   }
   const command=process.argv[2];
-  if(command==='check-cli'){
+  if(command==='diagnostics'){
+    if(!byProfile||!active||process.argv.length!==5||!fs.existsSync(database(active.data)))throw Error('Use diagnostics --profile on or off');
+    console.log(JSON.stringify(setDiagnostics(active.data,process.argv[4])));
+  }else if(command==='check-cli'){
     // No profile access, registration, child process or quota request.
     try{
       if(process.argv.length!==3)throw Error();
@@ -703,7 +747,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const data=process.argv[3]||process.env.PLUGIN_DATA;
     const flags=process.argv.slice(4);
     const report=doctor(data?path.resolve(data):undefined,Date.now(),process.env.CODEX_THREAD_ID,
-      {probe:!guided&&!flags.includes('--read-only')});
+      {probe:!guided&&!flags.includes('--read-only'),details:command==='doctor'&&flags.includes('--details')});
     const result=command!=='doctor'?summary(report):report;
     const test=report.observation?.test;
     if(test&&active&&(test.source!==active.id||test.version!==active.version))

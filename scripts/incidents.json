@@ -26,5 +26,12 @@
   "first-failure": "first failed warning leaves",
   "failed-grant": "failed confirmation output preserves",
   "receipt-recovery": "duplicate daily threshold remains",
-  "cached-retry": "successful cached retry backs up"
+  "cached-retry": "successful cached retry backs up",
+  "timeout-suppression": "isolated timeout stays quiet",
+  "outage-recovery": "repeated timeout warns once",
+  "diagnostic-privacy": "details require explicit temporary consent",
+  "metrics-isolation": "broken metrics store cannot",
+  "local-retention": "rolling reliability uses local calendar",
+  "lock-counter": "lock and delivery failures",
+  "field-gate": "missing, simulated, stale"
 }

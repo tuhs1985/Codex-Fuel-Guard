@@ -3,7 +3,8 @@
 Installing Fuel Guard still depends on external Node 24 and platform-specific setup. The 0.8.6 stress run left 127 ms of headroom in the slowest hook, and automated tests cannot verify Desktop receipt.
 
 ## What Changes
-- 0.8.7 evaluates a maintained runtime per target and keeps a working external option.
+- 0.8.7 adds local daily reliability counters, quiet transient recovery, opt-in diagnostics and an independent field reliability gate.
+- 0.8.8 also evaluates a maintained runtime per target and keeps a working external option.
 - 0.8.8 simplifies first use, upgrades and recovery for ordinary users.
 - 0.8.9 measures and improves contention and adds opt-in, privacy-safe evidence collection.
 - 0.9.0 freezes candidate artifacts and evaluates independent Desktop evidence against exact hashes.

@@ -185,6 +185,13 @@ test('Unicode paths, process restart, warning deduplication and recipient isolat
   assert.equal(hook('PostToolUse','fixture-peer'),'');
   assert.match(hook('PostToolUse'),/SYNTHETIC/);
   assert.equal(hook('PostToolUse'),'');
+  const initial=cli('doctor','--read-only').reliability;
+  assert.equal(initial.version,version);
+  assert.ok(initial.days.reduce((n,d)=>n+d.attempts,0)>=2);
+  assert.equal(initial.detailsUntil,null);
+  assert.ok(cli('diagnostics','on').detailsUntil>Date.now());
+  assert.deepEqual(cli('doctor','--read-only','--details').reliability.events,[]);
+  assert.equal(cli('diagnostics','off').detailsUntil,null);
   const date=cli('status').daily.date;
   cli('configure',date,'--user-authorized','dailyLimit=10');
   cli('reconcile',date,'24','4',String(reset),'--from-ledger');

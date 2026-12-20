@@ -50,7 +50,7 @@ step('stress',[...testArgs,'test/stress/*.mjs'],complete);
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
-  return {valid:!!match&&Number(match[1])>=7&&match[1]===match[2],score:match?.[0]};
+  return {valid:!!match&&Number(match[1])>=11&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
   step('packaging',['scripts/package-all.mjs'],()=>{
@@ -73,7 +73,9 @@ if(full){
 }
 const template={version:report.version,openCritical:null,targets:{}};
 for(const [target,sha256] of Object.entries(report.hashes)){
-  template.targets[target]={sha256,kind:'unverified',independent:false,reviewed:false,
+  template.targets[target]={sha256,
+    field:{source:'unverified',reviewed:false,consecutiveFailures:null,missedRefreshWrites:null,days:[]},
+    kind:'unverified',independent:false,reviewed:false,
     ...Object.fromEntries(checks.map(k=>[k,'untested']))};
 }
 fs.writeFileSync(out+'/evidence-template.json',JSON.stringify(template,null,2)+'\n');

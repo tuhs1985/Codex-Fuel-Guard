@@ -6,7 +6,14 @@ Start from [0.8.6](../../../docs/validation-0.8.6.md). Keep [runtime and Desktop
 Reduce installation friction and timeouts while preserving local-only monitoring, explicit authority, supported discovery and user control. No daemon, automatic trust, global instruction dependency, background model calls, live migration, publication or automatic promotion.
 
 ## Decisions
-### 0.8.7 — Runtime feasibility and packaging
+### 0.8.7 — Reliability before bundling
+Count hook refreshes, never cache hits, in 30 local calendar days of aggregates. Track outcomes, coarse latency distribution, failures by cause, lock contention, output failures, last success, consecutive failures, outage duration and recoveries. Isolate metrics from the accounting writer so lock timeouts remain measurable. Health counters are best effort and confer no spending authority.
+
+Suppress only the first timeout with recent usable coverage. Repeated failed reads or absent coverage warrant one warning per affected recipient. Recoveries notify only recipients previously warned. Keep detailed local stage timing behind explicit consent, capped at 100 events and one hour. Exclude details from support reports. No polling or hosted calls.
+
+Proposed RC floor per frozen picker is at least 100 hook refreshes over two active local days with at least 99% success, no ongoing outage and independent review on the native target. Use real work only. Version changes restart the series. Missing or simulated evidence keeps the gate open. Reassess thresholds from field measurements before changing them.
+
+### 0.8.8 — Runtime feasibility and packaging
 Recheck the current supported host runtime contract and uploader constraints. The [0.7.11 record](../../../docs/runtime-0.7.11.md) found three oversized runtime members. Windows x64 passed numeric checks only. Evaluate a documented host runtime first, then an official, pinned runtime in a platform-specific picker. Keep external Node 24 with SQLite as the control and explicit fallback. Record a go, blocked or rejected decision separately for Windows x64, macOS arm64, Linux x64 and Linux arm64.
 
 Require verified provenance, notices, signature and checksum checks, patch ownership, archive limits, executable permissions after extraction, native OS policy and an actual GUI launch before advertising bundled support. Never split binaries to bypass limits, modify signed applications or fetch dependencies during hooks. If none qualify, continue the roadmap with external Node.

@@ -63,3 +63,17 @@ With --hooks, the fallback recognizes the canonical Codex-generated hooks.state 
 Starting in 0.7.9 each successful advisory handler transaction records its time for this recipient, installation and version. activity=fresh covers the last 90 seconds. A stale SessionStart is normal between restarts. No activity can be inferred from older data. Manual invocations can also produce timestamps. Use the desktop hook settings for final verification if the CLI lacks the source.
 
 The maximum observed gap includes idle time. The runtime mode stays unknown on this build. A written output is not proof of receipt. Sandbox tests cover access error classification, real SQLite contention and corrupt data. Disposable profile tests exercise the installed commands without model calls. No automated test grants trust or infers conversational authorization.
+
+## Reliability since 0.8.7
+
+Run the installed entry with `doctor --profile --read-only` for up to 30 local calendar days. Status shows today only. Attempts count automatic uncached quota refreshes, including failed reads. Incomplete required windows count as coverage failures. A cached result, explicit diagnostics and manual device transfers are excluded. Output, lock timeout, storage and exhausted-before-read counts are separate from the refresh denominator. A missing or inaccessible metrics store means unknown history.
+
+One timeout stays quiet when the previous required windows are still fresh and unexpired. This does not authorize spending. Status remains unavailable until a successful read. Repeated failed reads, missing coverage and other errors warn immediately on an eligible advisory hook. Only warned recipients receive a restoration message. No polling is added.
+
+Latency measures the refresh path, including reader setup and response processing. p95UpperMs is a histogram upper bound. An outage starts at the first failed refresh and ends at the next good reading. Duration includes idle gaps. Recoveries and longest completed outage count on the recovery day. Open outages have a separate duration. This estimates observed availability, not provider uptime.
+
+Metrics are best effort. A blocked metrics store cannot block daily accounting. missedRefreshWrites indicates incomplete refresh statistics. A process killed before logging, or an inaccessible profile, can leave events unobserved. A version change starts a new series. Personal support exports omit these records.
+
+### Temporary troubleshooting
+
+Use the same installed launcher as above. Only with the user's explicit consent run `diagnostics --profile on` in an initialized profile. For the next hour, inspect `doctor --profile --read-only --details` locally. The newest 100 events can show discovery, app-server connection and quota RPC times when available. A timed-out stage may have only the total time. No raw error or response is retained. Run `diagnostics --profile off` to clear early. Expiration stops access and collection immediately. The next metrics write removes expired details.

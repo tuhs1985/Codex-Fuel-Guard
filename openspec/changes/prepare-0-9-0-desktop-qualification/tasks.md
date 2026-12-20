@@ -1,12 +1,21 @@
 # Tasks
 Use [the design](design.md) for acceptance thresholds and [the gates](../../../docs/qualification.md) at each milestone. Work in order where dependencies exist. Keep unavailable native tasks open, document the blocker and continue independent work. Commit each verified milestone separately.
 
-## 1. 0.8.7 — Runtime and distribution
-- [ ] 1.1 Inventory the supported runtime contract, current uploader and extraction constraints, and existing prototype hashes for all four targets.
-- [ ] 1.2 Document the trust chain, licenses, notices, patch owner and withdrawal procedure for each viable runtime. Record rejected options and reasons.
-- [ ] 1.3 Build isolated candidates for eligible targets alongside external Node 24 controls. Verify architecture, SQLite, absent PATH, tampering, symlinks, missing files and denied execution.
-- [ ] 1.4 Obtain GUI upload, post-extraction permissions and native launch evidence with no system Node before enabling any bundled target. Cross-reference legacy task 2.2.
-- [ ] 1.5 Publish a local runtime decision matrix and run automated qualification on the selected variants. Default unresolved targets to external Node.
+## 1. 0.8.7 — Release reliability
+- [x] 1.1 Record bounded local-day aggregates, categorized failures, latency, contention and outage recovery without counting cache hits.
+- [x] 1.2 Keep transient timeouts quiet with usable prior coverage and test recipient-specific degradation and recovery across retries and restarts.
+- [x] 1.3 Add local Doctor summaries and explicit temporary stage diagnostics, with privacy and expiry tests.
+- [x] 1.4 Implement the independent field gate, test blocked and passing cases, and run automated qualification.
+- [ ] 1.5 Collect independent target reliability evidence for the frozen RC under section 4.
+
+See [0.8.7 local results and remaining field checks](../../../docs/validation-0.8.7.md).
+
+## 1B. 0.8.8 — Runtime and distribution
+- [ ] 1B.1 Inventory the supported runtime contract, current uploader and extraction constraints, and existing prototype hashes for all four targets.
+- [ ] 1B.2 Document the trust chain, licenses, notices, patch owner and withdrawal procedure for each viable runtime. Record rejected options and reasons.
+- [ ] 1B.3 Build isolated candidates for eligible targets alongside external Node 24 controls. Verify architecture, SQLite, absent PATH, tampering, symlinks, missing files and denied execution.
+- [ ] 1B.4 Obtain GUI upload, post-extraction permissions and native launch evidence with no system Node before enabling any bundled target. Cross-reference legacy task 2.2.
+- [ ] 1B.5 Publish a local runtime decision matrix and run automated qualification on the selected variants. Default unresolved targets to external Node.
 
 ## 2. 0.8.8 — First use and upgrades
 - [ ] 2.1 Write platform-specific picker and preflight guidance, including prerequisites when skills cannot launch and import versus installation.

@@ -13,4 +13,6 @@ If storage reports access-or-open-denied, report the limitation once. Offer the 
 
 If asked for setup or a delivery test, follow [Fuel Configure](../fuel-configure/SKILL.md) from this same installation even if its picker entry is absent. For a requested temporary change follow [Fuel Override](../fuel-override/SKILL.md). If the file is unavailable, stop without guessing.
 
+For reliability questions, use the installed entry with doctor --profile --read-only. Distinguish real refresh attempts from cached callbacks, local days from rolling hours and an unavailable history from zero failures. Report counters concisely. Never infer the cause of a timeout from the total alone. Detailed timings are off by default. Only on explicit user request use diagnostics --profile on for up to one hour or diagnostics --profile off to clear. To inspect opted-in events locally use doctor --profile --read-only --details. Never paste raw details into support reports.
+
 On request run `& $node $entry report --profile` for the local support report. Show only that JSON for user review. Never submit it or include raw diagnostics.
