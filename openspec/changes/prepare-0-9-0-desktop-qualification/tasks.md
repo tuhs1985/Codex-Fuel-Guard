@@ -11,7 +11,7 @@ Use [the design](design.md) for acceptance thresholds and [the gates](../../../d
 See [0.8.7 local results and remaining field checks](../../../docs/validation-0.8.7.md).
 
 ## 1B. 0.8.8 — Runtime and distribution
-- [ ] 1B.1 Inventory the supported runtime contract, current uploader and extraction constraints, and existing prototype hashes for all four targets.
+- [x] 1B.1 Inventory the supported runtime contract, current uploader and extraction constraints, and existing prototype hashes for all four targets. [Inventory](../../../docs/runtime-inventory-0.8.8.md)
 - [ ] 1B.2 Document the trust chain, licenses, notices, patch owner and withdrawal procedure for each viable runtime. Record rejected options and reasons.
 - [ ] 1B.3 Build isolated candidates for eligible targets alongside external Node 24 controls. Verify architecture, SQLite, absent PATH, tampering, symlinks, missing files and denied execution.
 - [ ] 1B.4 Obtain GUI upload, post-extraction permissions and native launch evidence with no system Node before enabling any bundled target. Cross-reference legacy task 2.2.
