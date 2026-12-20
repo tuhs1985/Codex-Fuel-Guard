@@ -44,7 +44,11 @@ Distinguish the mode selected by the tester from mode evidence in the runtime. M
 
 The simulated crossing is test-only. No real grant is needed. The optional local support JSON is separate. Never include databases, handoff records or raw diagnostics.
 
-## Optional device handoff · 0.8.1 only
+## Independent field observations
+
+For the exact verified picker record each active local date, attempted refresh count and successful refresh count separately. Record whether writes were missed or an outage remained open. Keep dates and counts private for the reviewer. Exclude cache hits. Do not share balances, prompts, detailed traces or personal identifiers. Missing data remains unknown.
+
+## Optional device handoff · outside the qualification gate
 
 Skip unless both installations have already passed the single-device checks, belong to you and have compatible verified accounting. Use the separate private guide. Record only pass, blocked, failed or untested. Keep handoff codes, timestamps, policy values and usage private.
 

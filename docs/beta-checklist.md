@@ -27,6 +27,10 @@ Review the **Fuel Guard test gap** line and submit it alone within five minutes.
 
 Skip this during the single-device installation check. See **PRIVATE-HANDOFF.md** only after independently verifying a common daily policy and initial ledger. Never exchange accounts, include handoffs in chat or submit them with the support report. Cross-device operation remains experimental.
 
+## Field qualification
+
+Use a clean measurement profile with this exact build for ordinary work over at least two active local days and 100 actual refresh attempts. Do not generate extra requests. Record daily counts from Doctor privately, including failures, before uninstalling or switching versions. Keep simulations and upgrade rehearsals separate from this series. If Desktop or a required mode is unavailable, mark the step blocked. Never substitute CLI results. Keep daily pacing and device handoff off unless specifically testing them.
+
 ## Private feedback
 
 > Ask Fuel Doctor for only the local shareable support report. Do not include raw diagnostics or submit anything.
