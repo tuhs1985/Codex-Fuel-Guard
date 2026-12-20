@@ -1,0 +1,35 @@
+{
+  "source": "Synthetic reconstruction of the early weekly reset incident. Times are milliseconds from start.",
+  "steps": [
+    [
+      0,
+      100,
+      0,
+      0
+    ],
+    [
+      16000,
+      13,
+      0,
+      87
+    ],
+    [
+      32000,
+      98,
+      1,
+      null
+    ],
+    [
+      49000,
+      99,
+      1,
+      89
+    ],
+    [
+      65000,
+      19,
+      1,
+      168
+    ]
+  ]
+}

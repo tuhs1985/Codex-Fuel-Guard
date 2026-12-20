@@ -1,0 +1,31 @@
+name: Fuel Guard qualification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Portable tests and Windows packaging
+        run: npm run qualify -- --portable ${{ runner.os == 'Windows' && '--package' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ matrix.os }}
+          include-hidden-files: true
+          path: |
+            .local/qualification/report.json
+            .local/qualification/seed-*.json
+          if-no-files-found: warn
+          retention-days: 14

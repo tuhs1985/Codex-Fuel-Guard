@@ -1,6 +1,6 @@
 {
   "name": "codex-fuel-guard",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "qualify": "node scripts/qualify.mjs",
     "test": "node --test test/*.test.mjs",
     "test:first-use": "node --test scripts/first-use.mjs",
     "test:stress": "node --test test/stress/*.mjs",
