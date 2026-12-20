@@ -27,7 +27,7 @@ test('exact user confirmation is single-use, time-limited and bound to profile a
   assert.equal(report().settings.creditStep,25);
   for(const patch of [{session_id:'another-chat'},{agent_id:'other-worker'},{permission_mode:'plan'},
     {thread_id:'another-chat'},{hook_event_name:'PostToolUse'}])await send(confirmation,patch);
-  for(const text of ['please '+confirmation,confirmation+'\n',confirmation.replace('=8','=7')])await send(text);
+  for(const text of ['please '+confirmation,confirmation+'\n\n',confirmation.replace('=8','=7')])await send(text);
   await send(confirmation,{},base,{...active,id:'fuel-guard-preview@elsewhere'});
   assert.equal(report().settings.creditStep,25);
   assert.match((await send(confirmation)).advice.join(),/accepted/);
@@ -375,3 +375,56 @@ test('gap rehearsal signs the scenario, coalesces 21 to 4 and records only synth
   assert.equal(after.deliveryTest.receipt,'unverified');
   assert.equal(after.observation.runtimeMode,'unknown');
 });
+for(const ending of ['\n','\r\n']){
+  const suffix=JSON.stringify(ending);
+  test('save and reconcile once with a single terminal '+suffix,async t=>{
+    const {send,report,active}=fixture(t);
+    await send('hello');
+    const p=report('dailyLimit=off creditStep=5 weeklyThresholds=30,5').preview.confirmation;
+    for(const extra of [' ','\t','\r','\n\n','\r\n\n','\n\r\n','\r\n\r\n','\nextra','\n'+p,'\u2028','\u200b']){
+      await send(p+extra);
+    }
+    for(const prefix of [' ','\n','> ','\uFEFF'])await send(prefix+p+ending);
+    for(const extra of [{agent_id:'other-worker'},{permission_mode:'plan'},{session_id:'another-chat'}])
+      await send(p+ending,extra);
+    await send(p+ending,{},base,{...active,version:'wrong'});
+    await send(p.replace('creditStep=5','creditStep=6')+ending);
+    assert.equal(report().settings.creditStep,25);
+    assert.match((await send(p+ending)).advice.join(),/accepted/);
+    assert.equal(report().settings.creditStep,5);
+    assert.deepEqual(report().settings.weeklyThresholds,[30,5]);
+    const at=base+16000;
+    assert.match((await send(p,{},at)).advice.join(),/rejected/);
+    for(const body of ['dailyLimit=15','reconcile baseline=74 used=4 reset='+reset+' low=70']){
+      const line=report(body,at).preview.confirmation;
+      assert.match((await send(line+ending,{},at)).advice.join(),/accepted/);
+      assert.match((await send(line+ending,{},at)).advice.join(),/rejected/);
+    }
+    assert.equal(report(undefined,at).daily.used,4);
+    await send(report('creditStep=7',at).preview.confirmation+ending,{},at+300000);
+    assert.equal(report(undefined,at+300000).settings.creditStep,5);
+  });
+
+  for(const body of ['','gap'])test('test '+(body||'standard')+' arms once with '+suffix,async t=>{
+    const {send,view}=await prepared(t);
+    const p=view(body,base,'test').preview.confirmation;
+    await send(p+ending+ending);
+    assert.match((await send(p+ending)).advice.join(),/Test armed/);
+    assert.match((await send(p)).advice.join(),/rejected/);
+    const tool=()=>send('',base+1,{hook_event_name:'PostToolUse'});
+    assert.match((await tool()).advice.join(),/synthetic/i);
+    assert.doesNotMatch((await tool()).advice.join(),/synthetic/i);
+  });
+
+  test('temporary permissions retain exact matching with '+suffix,async t=>{
+    const {send,view}=await prepared(t);
+    let at=base;
+    const until=new Date(base+600000).toISOString().replace('.000Z','Z');
+    for(const [kind,body] of [['override','thread 20'],['override','thread revoke'],
+      ['waiver','shared '+until],['waiver','shared withdraw']]){
+      const line=view(body,at,kind).preview.confirmation;
+      assert.doesNotMatch((await send(line+ending,at+=1000)).advice.join(),/accepted/);
+      assert.match((await send(line,at+=1000)).advice.join(),/accepted/);
+    }
+  });
+}

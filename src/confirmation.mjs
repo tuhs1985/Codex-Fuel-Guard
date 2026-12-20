@@ -95,14 +95,18 @@ export function confirmPolicy(record,active,event,now,trace){
   if(!active||event?.hook_event_name!=='UserPromptSubmit'||event.agent_id!=null||
      (event.thread_id!=null&&event.thread_id!==event.session_id)||event.permission_mode==='plan'||
      typeof event.prompt!=='string'||event.prompt.length>300)return;
-  const match=/^Fuel Guard (save|grant|revoke|waive|withdraw|test)(?: ([A-Za-z0-9=,: -]+))? (\d{13})-([0-9a-f]{24})$/.exec(event.prompt);
+  // Desktop clients can append one transport newline. Preserve every
+  // other character and keep temporary authority byte-exact.
+  const line=/^Fuel Guard (?:save|test) /.test(event.prompt)
+    ?event.prompt.replace(/\r?\n$/,''):event.prompt;
+  const match=/^Fuel Guard (save|grant|revoke|waive|withdraw|test)(?: ([A-Za-z0-9=,: -]+))? (\d{13})-([0-9a-f]{24})$/.exec(line);
   if(!match)return;
   try{
     const [,action,body='',time]=match,at=Number(time),id=event.session_id;
     if(now<at||now-at>=300000)return false;
     const kind=['waive','withdraw'].includes(action)?'waiver':['grant','revoke'].includes(action)?'override':action;
     const expected=preview(record,active,id,body,now,at,kind,trace?.test?.at);
-    if(expected.confirmation!==event.prompt)return false;
+    if(expected.confirmation!==line)return false;
     if(kind==='test'){
       trace.test={at,source:active.id,version:active.version,...(body==='gap'?{scenario:'gap'}:{})};
       return 'armed';

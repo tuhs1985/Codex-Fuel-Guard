@@ -49,13 +49,13 @@ export async function rehearseKit({observe,data,call,invoke}){
   assert.equal(status().daily.status,'unconfigured');
   const save=JSON.parse(call('preview','dailyLimit=off','creditStep=5'));
   assert.equal(status().settings.creditStep,25);
-  assert.match(invoke('UserPromptSubmit',save.confirmation),/confirmation accepted/);
+  assert.match(invoke('UserPromptSubmit',save.confirmation+'\n'),/confirmation accepted/);
   await seed(); // Changing the credit interval invalidates cached quota.
   const before=status();
   assert.equal(before.settings.creditStep,5);
   assert.equal(before.daily.status,'disabled');
   const p=JSON.parse(call('preview-test','gap'));
-  assert.match(invoke('UserPromptSubmit',p.confirmation),/Test armed/);
+  assert.match(invoke('UserPromptSubmit',p.confirmation+'\r\n'),/Test armed/);
   assert.doesNotMatch(invoke('PostToolUse','','kit-peer-project'),/SYNTHETIC/);
   const first=invoke('PostToolUse');
   assert.match(first,/SYNTHETIC.*21% to 4%.*checkpoint/i);
