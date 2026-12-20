@@ -1,0 +1,88 @@
+{
+  "version": "0.9.0",
+  "commit": "179b81d3df8f16d54378fd936002a252964fe934",
+  "clean": true,
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v24.17.0",
+  "started": "2026-12-20T19:10:22.982Z",
+  "required": "rc",
+  "steps": {
+    "functional": {
+      "ok": true,
+      "ms": 6388,
+      "exit": 0,
+      "pass": 204,
+      "skips": 2,
+      "incidents": 35,
+      "missing": [],
+      "valid": true
+    },
+    "stress": {
+      "ok": true,
+      "ms": 7570,
+      "exit": 0,
+      "valid": true,
+      "pass": 21
+    },
+    "handoff": {
+      "ok": true,
+      "ms": 1100,
+      "exit": 0,
+      "valid": true
+    },
+    "mutations": {
+      "ok": true,
+      "ms": 4994,
+      "exit": 0,
+      "valid": true,
+      "score": "Mutations detected 11/11"
+    },
+    "packaging": {
+      "ok": true,
+      "ms": 2095,
+      "exit": 0,
+      "valid": true
+    },
+    "upgrade": {
+      "ok": true,
+      "ms": 551,
+      "exit": 0,
+      "valid": true
+    },
+    "reset": {
+      "ok": true,
+      "ms": 461,
+      "exit": 0,
+      "valid": true
+    },
+    "firstUse": {
+      "ok": true,
+      "ms": 33442,
+      "exit": 0,
+      "valid": true,
+      "pass": 19
+    }
+  },
+  "hashes": {
+    "windows-x64": "a31348bf2690a8bfec996d2da5443e9219f0a5e1b5a61ec44574a236da082b09",
+    "macos-arm64": "b3ca8d0dc6fd93602f208f866924dab936e5e0f3007acc29e0701ee2e5eabfbc",
+    "linux-x64": "13eb40d65a85cb1179a8408026696521c0ac31e5b4acafddca0955fe25990815",
+    "linux-arm64": "ffa0932a3244757606d7253a50a64cbff990220dd73b2df9483be3a7fc6f72bc"
+  },
+  "status": "blocked",
+  "gates": {
+    "development": true,
+    "alpha": true,
+    "beta": true,
+    "rc": false,
+    "stable": false,
+    "missing": [
+      "windows-x64",
+      "macos-arm64",
+      "linux-x64",
+      "linux-arm64"
+    ]
+  },
+  "finished": "2026-12-20T19:11:19.589Z"
+}

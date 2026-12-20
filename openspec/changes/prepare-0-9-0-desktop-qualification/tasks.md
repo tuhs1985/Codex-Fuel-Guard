@@ -39,7 +39,9 @@ See [0.8.7 local results and remaining field checks](../../../docs/validation-0.
 - [ ] 4.4 Collect independent Linux x64 Desktop evidence or document the unavailable route.
 - [ ] 4.5 Collect independent Linux arm64 Desktop evidence or document the unavailable route.
 - [ ] 4.6 Review redacted evidence and reconcile earlier cross-platform tasks 4.2–4.5 and regression task 2.3 only where satisfied.
-- [ ] 4.7 Verify negative promotion cases and run the RC gate against the frozen hashes. Record blockers, open critical defects and release recommendation. No automatic publication.
+- [x] 4.7 Verify negative promotion cases and run the RC gate against the frozen hashes. Record blockers, open critical defects and release recommendation. No automatic publication.
+
+[Frozen 0.9.0 results, kit checks and blockers](../../../docs/validation-0.9.0.md).
 
 ### Shared Desktop checklist
 Use [the tester form](../../../docs/beta-evidence.md) and [checklist](../../../docs/beta-checklist.md) per target. Require clean GUI import and install, explicit trust, observed execution of each handler, all skills, read-only quota comparison, settings readback, permission prompts, second project, restart, upgrade, paired rollback, removal and isolation. Record ordinary and persistent synthetic 21% to 4% tests separately. Confirm one 5% warning per armed test, no duplicates, receipt, extension request and user decision independently. Do not check off a blocked or partially verified target.
