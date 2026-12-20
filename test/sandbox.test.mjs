@@ -428,3 +428,21 @@ for(const ending of ['\n','\r\n']){
     }
   });
 }
+
+test('failed confirmation output preserves metering but never grants permission',async t=>{
+  const {view,dir,active,report}=await prepared(t);
+  const prompt=view('thread floor=54').preview.confirmation;
+  await assert.rejects(observe({...event,prompt},{dir,active,now:()=>base+16000,
+    read:async()=>({accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'plus',
+      primary:{windowDurationMins:300,usedPercent:35,resetsAt:reset},
+      secondary:{windowDurationMins:10080,usedPercent:30,resetsAt:reset}}}),
+    deliver:async output=>{
+      assert.match(output.hookSpecificOutput.additionalContext,/accepted/);
+      throw Error('permission output lost');
+    }}),/permission output lost/);
+  const current=report(undefined,base+16000).daily;
+  assert.equal(report(undefined,base+16000).windows.find(w=>w.minutes===300).remaining,65);
+  assert.equal(current.used,4);
+  assert.equal(current.limit,15);
+  assert.equal(current.threadGrant,null);
+});

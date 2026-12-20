@@ -257,9 +257,9 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     await acquire(db,deliver&&budget>=1000?end-45:end);
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
     const saved=db.prepare('SELECT body FROM cache WHERE id=1').get();
-    const record=saved?JSON.parse(saved.body):{history:[],counts:{}};
+    let record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
-    const guard=new Guard(record.state,settings(record.day));
+    let guard=new Guard(record.state,settings(record.day));
     // Rebuild only a non-spendable anchor from a verified recovery copy.
     const anchorDay=record.day;
     if(record.recovered&&anchorDay?.account&&anchorDay.reset>now()/1000&&
@@ -267,7 +267,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       guard.state.windows['codex:10080']={key:'codex:10080',bucket:'codex',minutes:10080,
         accountAnchor:anchorDay.account,resetsAt:anchorDay.reset,remaining:anchorDay.low,seenAt:anchorDay.seen,available:false,fired:[],recovery:{}};
     }
-    const saveRecipient=sessionStore(db,guard.state,id);
+    let saveRecipient=sessionStore(db,guard.state,id);
     const t=now();
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
       record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
@@ -303,16 +303,18 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         try{pruneReceipts(dir,t,performance.now()+25);}catch{/* Best effort only. */}
       }
     }
-    const state=guard.state;
+    let state=guard.state;
     const recipient=fingerprint(id);
     const name=event.hook_event_name;
     record.counts[name]=(record.counts[name]??0)+1;
     const advice=[],thresholds=[];
     phase='identity';
-    const session=guard.attach(id,'plugin','hook',null,now(),sessionId);
-    const trace=session.trace??={maxHookGapMs:0};
+    let session=guard.attach(id,'plugin','hook',null,now(),sessionId);
     phase='storage';
+    const put=db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)');
+    let flushReceipt=false;
     if(!record.failed){
+      const priorDay=record.day,priorSeen=priorDay?.seen;
       const first=!record.day;
       track(record,state,now(),name!=='SessionStart');
       // The CLI never enables initialization. A new profile and total
@@ -321,7 +323,34 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         record.day.settings=settings(null);
         record.day.unverified=true;
       }
+
+      // Make the reading durable before any output, including a cached
+      // SessionStart sample that becomes today's first work baseline.
+      // Keep receipts, confirmation edits and delivery history in phase two.
+      if(deliver&&(!cached||record.day!==priorDay||record.day?.seen!==priorSeen)){
+        // A failed delivery can retry from cache. Carry the backup obligation
+        // on this recipient until its output transaction actually commits.
+        session.pendingReceiptBackup=true;
+        saveRecipient();
+        record.state=state;
+        if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)));
+        else put.run(JSON.stringify(record));
+        db.exec('COMMIT');
+
+        // Another hook may have advanced the account, policy or recipient
+        // between transactions. Recompute advice under the new writer lock.
+        await acquire(db,end);
+        record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
+        restoreDay(dir,record);
+        guard=new Guard(record.state,settings(record.day));
+        state=guard.state;
+        saveRecipient=sessionStore(db,state,id);
+        phase='identity';
+        session=guard.attach(id,'plugin','hook',null,now(),sessionId);
+        phase='storage';
+      }
     }
+    const trace=session.trace??={maxHookGapMs:0};
     if(deliver&&active&&name==='UserPromptSubmit'&&!path.relative(active.data,dir)){
       record.state=state;
       const applied=confirmPolicy(record,active,event,now(),trace);
@@ -332,6 +361,10 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(!record.failed){
       const pending=guard.pending(id,now(),!deliver);
       const budgetNotice=dailyWarning(record,state,now(),id,!deliver);
+      if(deliver&&session.pendingReceiptBackup){
+        flushReceipt=!!budgetNotice;
+        delete session.pendingReceiptBackup;
+      }
       for(const item of budgetNotice?[...pending,budgetNotice]:pending){
         const {key,threshold}=item;
         const text=quotaAdvice(item,state,record.plan);
@@ -391,7 +424,6 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     if(!record.failed)trace.sample=state.lastSample;
     saveRecipient();
     record.last={at:now(),event:name,recipient,cached,mode:deliver?'advisories':'shadow',elapsedMs:Math.round(performance.now()-start)};
-    const put=db.prepare('INSERT OR REPLACE INTO cache VALUES(1,?)');
     put.run(JSON.stringify({...record,state}));
     // Stage the database write before output. Failed output still rolls back.
     if(deliver&&advice.length){
@@ -402,7 +434,8 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       phase='storage';
     }
     const prior=record.recoveryDigest;
-    checkpointDay(dir,record);
+    // Include the successful daily receipt in the newly written recovery copy.
+    checkpointDay(dir,record,undefined,{flushReceipt});
     if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
     db.exec('COMMIT');
     if(storageDown)try{fs.unlinkSync(marker);}catch{}
@@ -590,9 +623,9 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
     }
     const health=failed?'unavailable':now-state.lastSample>90000?'stale':
       ['unknown','unconfigured','uninitialized'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
-      result.lastFailure?.at>last.at?'degraded':
+      !last||result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,reason:record.readerError,settings:settings(record.day),mode:last.mode??'shadow',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
+    return {...result,reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket,resetsAt})=>({minutes,remaining,bucket,resetsAt})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}

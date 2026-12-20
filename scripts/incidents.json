@@ -20,5 +20,11 @@
   "targeted-warning": "targeted test waits for main tool boundary",
   "desktop-crlf": "save and reconcile once with a single terminal \"\\r\\n\"",
   "generated": "2048 histories",
-  "lifecycle": "365 local days"
+  "lifecycle": "365 local days",
+  "crash-accounting": "crash in warning callback",
+  "timeout-retry": "timed out warning retains spend",
+  "first-failure": "first failed warning leaves",
+  "failed-grant": "failed confirmation output preserves",
+  "receipt-recovery": "duplicate daily threshold remains",
+  "cached-retry": "successful cached retry backs up"
 }

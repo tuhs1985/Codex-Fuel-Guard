@@ -5,6 +5,8 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['plugin','if(deliver&&(!cached||','if(false&&(!cached||','fault-replay','crash in warning callback'],
+  ['plugin','flushReceipt=!!budgetNotice','flushReceipt=false','recovery','duplicate daily threshold remains'],
   ['core','w.remaining <= t &&','w.remaining < t &&','core','20, 10, 5'],
   ['core','Math.min(...crossed)','Math.max(...crossed)','core','steep drop'],
   ['core','at-prior.at>=15000','at-prior.at>=90000','early-reset','early weekly refill persists'],
