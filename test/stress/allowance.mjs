@@ -1,5 +1,6 @@
 // Explicit stress suite. All clock, quota, identity and database inputs are private fixtures.
-import test from 'node:test';
+// Child processes exercise the plugin without booting a nested test runner.
+const test=process.argv[2]?.startsWith('{')?null:(await import('node:test')).default;
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +56,7 @@ async function worker({id,n,at,action,delay=350}){
         return raw(n);
       },deliver:async x=>delivered.push(x.hookSpecificOutput.additionalContext)});
     }
-    console.log(JSON.stringify({id,delivered}));
+    console.log(JSON.stringify({id,delivered,workerMs:Math.round(performance.now())}));
   }catch(e){console.log(JSON.stringify({id,error:e.message}));}
 }
 if(process.argv[2]?.startsWith('{')){
@@ -220,6 +221,7 @@ test('5,000 retained sessions, 48 contenders and a slow refresh preserve all dai
   assert.equal(doctor(dir,at).daily.left,0);
   assert.equal(failed.length,0);
   assert.equal(rows.filter(r=>r.delivered.length===1).length,48);
+  console.log('burst-ms',times[23],times[45],times.at(-1),Math.max(...rows.map(r=>r.workerMs)));
   assert.ok(times.at(-1)<3000);
 });
 

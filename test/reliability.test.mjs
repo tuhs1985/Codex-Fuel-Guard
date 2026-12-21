@@ -139,7 +139,11 @@ test('broken metrics store cannot prevent accounting or invent successful reads'
   assert.equal(r.daily.baseline,70);
 });
 test('profile diagnostic switch survives process restarts and rejects extra arguments',t=>{
-  const {dir}=fixture(t);
+  const original=fixture(t).dir;
+  const dir=path.join(original,'alias');
+  const real=path.join(original,'real');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real,dir,process.platform==='win32'?'junction':'dir');
   const cache=path.join(dir,'plugins/cache/lab/fuel-guard-preview/0.8.7');
   const data=path.join(dir,'plugins/data/fuel-guard-preview-lab');
   fs.mkdirSync(data,{recursive:true});

@@ -43,6 +43,9 @@ test('Unix executable permissions and symlink targets matter',{skip:process.plat
   const check=()=>{try{return discoverCodex({cwd,configured});}catch(e){assert.equal(e.code,'CODEX_NOT_FOUND');}};
   fs.symlinkSync(executable,configured);
   assert.notEqual(check(),configured);
+  const alias=path.join(dir,'alias');
+  fs.symlinkSync(cwd,alias,'dir');
+  assert.notEqual((()=>{try{return discoverCodex({cwd:alias,configured});}catch(e){assert.equal(e.code,'CODEX_NOT_FOUND');}})(),configured);
   fs.unlinkSync(configured);fs.writeFileSync(configured,'test',{mode:0o644});
   assert.notEqual(check(),configured);
   fs.chmodSync(configured,0o755);

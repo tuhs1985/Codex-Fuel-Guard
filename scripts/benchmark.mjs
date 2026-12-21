@@ -9,7 +9,7 @@ fs.mkdirSync('.local',{recursive:true});
 const dir=fs.mkdtempSync(path.resolve('.local/bench-'));
 console.log(dir);
 if(baseline){
-  execFileSync('git',['archive','-o',path.join(dir,'base.tar'),'07bcc63','src','package.json']);
+  execFileSync('git',['archive','-o',path.join(dir,'base.tar'),'179b81d3df8f16d54378fd936002a252964fe934','src','package.json']);
   execFileSync('tar',['-xf','base.tar'],{cwd:dir});
 }else{
   fs.cpSync('src',path.join(dir,'src'),{recursive:true});
@@ -44,27 +44,27 @@ const original=fs.readFileSync('test/stress/allowance.mjs','utf8');
 const head=original.slice(0,original.indexOf("test('replay")).replaceAll('../../src/','./src/')
   .replace('import {observe','import {metrics,observe')
   .replace('const delivered=[];','const delivered=[];const start=performance.now();')
-  .replace('{id,delivered}', '{id,delivered,...metrics,internal:performance.now()-start}')
+  .replace('{id,delivered,workerMs:Math.round(performance.now())}', '{id,delivered,...metrics,internal:performance.now()-start}')
   .replace('{id,error:e.message}', '{id,error:e.message,...metrics,internal:performance.now()-start}');
 const workload=original.slice(original.indexOf('  const dir=temp(t);',original.indexOf("test('5,000")),original.indexOf('  const times=',original.indexOf("test('5,000")));
 assert.match(workload,/delay:1400/);
 fs.writeFileSync(path.join(dir,'run.mjs'),head+String.raw`
-for(let run=0;run<=10;run++){
+for(const burst of ['delayed','cold','cached'])for(let run=0;run<=10;run++){
   let cleanup;
   const t={after:fn=>cleanup=fn};
-`+workload+String.raw`
+`+workload.replace('delay:1400',"delay:burst==='delayed'?1400:0").replace('  const rows=',"  if(burst==='cached')await sample(dir,54,at);\n  const rows=")+String.raw`
   for(const r of rows)r.other=r.internal-r.lock-r.read-r.recovery-r.output;
   const dist=key=>{
     const a=rows.map(r=>r[key]).sort((a,b)=>a-b);
     return [a[23],a[45],a[47]].map(n=>Number(n.toFixed(2)));
   };
-  const summary={run,reads:fs.readFileSync(path.join(dir,'reads'),'utf8').length,
+  const summary={burst,run,reads:fs.existsSync(path.join(dir,'reads'))?fs.readFileSync(path.join(dir,'reads'),'utf8').length:0,
     once:rows.filter(r=>r.delivered?.length===1).length,
     errors:rows.filter(r=>r.error).length,late:rows.filter(r=>r.internal>=2200).length,
     outer:rows.filter(r=>r.ms>=3000).length,
     ...Object.fromEntries(['ms','internal','lock','read','recovery','output','sql','other'].map(k=>[k,dist(k)]))};
   fs.appendFileSync('runs.jsonl',JSON.stringify(summary)+String.fromCharCode(10));
-  console.log(run,summary.ms,summary.once,summary.reads);
+  console.log(burst,run,summary.ms,summary.once,summary.reads);
   cleanup();
 }
 }

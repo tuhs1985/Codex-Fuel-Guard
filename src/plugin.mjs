@@ -3,6 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+// Node resolves parent aliases (including macOS /var) before loading ESM.
+// Keep the original entry for profile binding and reject linked entry files.
+function isMain(entry){
+  if(!entry)return false;
+  if(import.meta.url===pathToFileURL(entry).href)return true;
+  try{
+    return import.meta.url===pathToFileURL(path.join(fs.realpathSync(path.dirname(entry)),path.basename(entry))).href;
+  }catch{return false;}
+}
 // Load SQLite lazily enough to explain unsupported runtimes before opening any data.
 let DatabaseSync;
 try{
@@ -11,7 +20,7 @@ try{
   if(typeof DatabaseSync!=='function')throw Error('SQLite unavailable');
 }catch{
   const message='Fuel Guard requires Node.js 24 with built-in SQLite. Install standard Node.js 24, check NODE_OPTIONS for --no-experimental-sqlite and restart Codex.';
-  if(!process.argv[1]||import.meta.url!==pathToFileURL(process.argv[1]).href)throw Error(message);
+  if(!isMain(process.argv[1]))throw Error(message);
   console.error(message);
   process.exit(1);
 }
@@ -670,7 +679,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
   finally{db?.close();}
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+if(isMain(process.argv[1])){
   let active;
   const byProfile=process.argv[3]==='--profile';
   if(byProfile||process.argv.includes('--hooks')){

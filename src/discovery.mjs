@@ -24,16 +24,19 @@ export function discoverCodex({configured,env=process.env,exists=regular,platfor
   // A GUI can start in the volume root. Permit fixed installation locations
   // there, but never pick a PATH entry from the working directory itself.
   const volumeRoot=p.relative(cwd,p.parse(cwd).root)==='';
-  function outsideProject(file){
+  function outsideProject(file,root=cwd){
     if(!p.isAbsolute(file)||windows&&!p.parse(file).root.includes(':'))return false;
     if(volumeRoot)return p.relative(cwd,p.dirname(file))!=='';
-    const relative=p.relative(cwd,file);
+    const relative=p.relative(root,file);
     return relative==='..'||relative.startsWith('..'+p.sep)||p.isAbsolute(relative);
   }
   function eligible(file){
     if(!outsideProject(file)||!exists(file))return false;
     if(exists!==regular)return true;
-    try{return outsideProject(fs.realpathSync(file));}catch{return false;}
+    try{
+      const resolved=fs.realpathSync(file);
+      return outsideProject(resolved)&&outsideProject(resolved,fs.realpathSync(cwd));
+    }catch{return false;}
   }
   if(configured&&eligible(configured))return configured;
   if(!windows){

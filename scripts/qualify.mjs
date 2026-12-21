@@ -51,7 +51,11 @@ const testArgs=['--test','--test-reporter=tap','--test-concurrency=2'];
 const complete=t=>({valid:/^# pass [1-9]\d*$/m.test(t)&&/^# skipped 0$/m.test(t)&&/^# todo 0$/m.test(t),
   pass:Number(t.match(/^# pass (\d+)/m)?.[1])});
 step('functional',[...testArgs,'test/*.test.mjs'],t=>functional(t,incidents,process.platform));
-step('stress',[...testArgs,'test/stress/*.mjs'],complete);
+// Keep the 48-process workload isolated from the fault suite. Preserve all deadlines.
+step('stress',['--test','--test-reporter=tap','--test-concurrency=1','test/stress/*.mjs'],t=>{
+  const burst=t.match(/^# burst-ms (\d+) (\d+) (\d+) (\d+)$/m);
+  return {...complete(t),burstMs:burst?.slice(1).map(Number)};
+});
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
