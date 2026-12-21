@@ -46,6 +46,26 @@ export function otherCopies(active){
   return copies;
 }
 
+// Environment-based commands contain no expanded version path. Bind the live
+// row to this installation's hooks file and the exact native command in it.
+function matchesLauncher(row,active,event){
+  const command=row.command?.replaceAll('\\','/');
+  const target=active.launcher??active.entry;
+  if(!target)return true;
+  if(!/\$(?:env:)?PLUGIN_ROOT\//.test(command))return command?.includes(target.replaceAll('\\','/'));
+  if(!active.entry)return false;
+  const file=path.join(path.dirname(active.entry),'hooks','hooks.json');
+  if(row.source!=='plugin'||row.sourcePath!==file)return false;
+  try{
+    const key=event[0].toUpperCase()+event.slice(1);
+    const groups=JSON.parse(fs.readFileSync(file,'utf8')).hooks[key];
+    if(groups.length!==1||groups[0].hooks.length!==1)return false;
+    const h=groups[0].hooks[0],win=process.platform==='win32';
+    return h.type==='command'&&row.command===(win?h.commandWindows:h.command)&&
+      command.includes(win?'"$env:PLUGIN_ROOT/plugin.mjs"':'"$PLUGIN_ROOT/launch.sh"');
+  }catch{return false;}
+}
+
 export function classifyHooks(rows,active){
   if(!active)return {status:'unverified',reason:'unknown-installation'};
   const own=rows.filter(row=>row.pluginId===active.id);
@@ -54,10 +74,8 @@ export function classifyHooks(rows,active){
   const handlers=expected.map(event=>{
     const matches=own.filter(row=>row.eventName===event);
     const h=matches[0];
-    const command=h?.command?.replaceAll('\\','/');
-    const target=(active.launcher??active.entry)?.replaceAll('\\','/');
     return {event,status:!h?(own.length?'missing':'unverified'):matches.length>1?'duplicate':!h.enabled?'disabled':
-      target&&!command?.includes(target)?'entry-mismatch':
+      !matchesLauncher(h,active,event)?'entry-mismatch':
       h.trustStatus==='trusted'?'trusted':'review-required'};
   });
   // A local app-server may not enumerate remote desktop registrations.
