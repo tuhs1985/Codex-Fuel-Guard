@@ -41,7 +41,13 @@ try{
   const built=path.join(stage,prefix);
   const {version}=JSON.parse(read(path.join(built,'.codex-plugin/plugin.json')));
   const root=path.join(home,version),entry=path.join(root,'plugin.mjs');
-  fs.cpSync(built,root,{recursive:true});
+  // Node 24.13 on Windows can silently skip this unfiltered recursive copy.
+  // Select the filtered copy path and reject unexpected non-file entries.
+  fs.cpSync(built,root,{recursive:true,filter:source=>{
+    const type=fs.lstatSync(source);
+    assert.ok(type.isDirectory()||type.isFile(),"Unexpected staged entry: "+path.basename(source));
+    return true;
+  }});
   fs.writeFileSync(path.join(profile,'config.toml'),'[plugins."'+id+'"]\nenabled = true\n');
   const {hooks}=JSON.parse(read(path.join(root,'hooks/hooks.json')));
   const {installation,classifyHooks}=await import(pathToFileURL(path.join(root,'diagnostics.mjs')));
@@ -56,7 +62,8 @@ try{
     try{
       await rpc.connect();
       const cwds=[cwd],own=x=>x.pluginId===id;
-      rows=(await rpc.rpc('hooks/list',{cwds})).data[0].hooks.filter(own);
+      rows=(await rpc.rpc('hooks/list',{cwds})).data[0].hooks;
+      assert.ok(rows.every(own),'Unexpected non-lab hook in disposable profile');
       const skills=(await rpc.rpc('skills/list',{cwds,forceReload:true})).data[0].skills;
       assert.deepEqual(skills.filter(s=>own(s)&&s.enabled).map(s=>s.name.split(':').at(-1)).sort(),
         ['fuel-configure','fuel-doctor','fuel-override','fuel-status']);
