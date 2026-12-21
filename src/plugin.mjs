@@ -1,4 +1,4 @@
-import {recordMetric,reliability,setDiagnostics,startTiming} from './reliability.mjs';
+import {version as metricsVersion,recordMetric,reliability,setDiagnostics,startTiming} from './reliability.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
@@ -131,7 +131,7 @@ export async function snapshot(signal,timing){
   let start=performance.now();
   function stage(name){
     if(!timing)return;
-    if(timing.stage)timing[timing.stage]=performance.now()-start;
+    if(timing.until&&timing.stage)timing[timing.stage]=performance.now()-start;
     start=performance.now();
     if(name)timing.stage=name;
   }
@@ -167,7 +167,7 @@ async function refresh(read,end,timing){
 // retries so in-process readers and the quota deadline can still run.
 async function acquire(db,end){
   db.exec('PRAGMA busy_timeout=0');
-  let wal=false;
+  let wal=false,attempt=0;
   while(remaining(end)>0){
     try{
       // Readers can retain an old snapshot while the hook commits its
@@ -184,8 +184,17 @@ async function acquire(db,end){
       if(e.errcode!==5)throw e;
       // Let other callbacks run while SQLite is busy. Stagger contenders
       // instead of synchronously sleeping each writer on the OS timer tick.
-      if(remaining(end)>180)await new Promise(resolve=>setTimeout(resolve,2+process.pid%5));
-      else await new Promise(resolve=>setImmediate(resolve));
+      // Bound polling during a long refresh. Avoid a busy loop when many
+      // writers hit the tail together on CPU-constrained hosts.
+      const left=remaining(end);
+      if(left<=1)break;
+      // Windows timers can round up to a full tick per handoff. Yield
+      // directly near deadline and use longer backoff only during reads.
+      if(left<200&&process.platform==='win32')await new Promise(resolve=>setImmediate(resolve));
+      else {
+        const backoff=Math.min(++attempt,left>850?24:5);
+        await new Promise(resolve=>setTimeout(resolve,1+(process.pid+attempt*7)%backoff));
+      }
     }
   }
   throw Error('lock-timeout');
@@ -296,7 +305,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const cached=!authority&&!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
       localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
-      const timing=startTiming(dir,t);
+      const timing=startTiming(dir,t)??{};
       let attemptedRead=false;
       const refreshStart=performance.now();
       try{
@@ -327,8 +336,15 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
       const reason=record.failed?record.readerError:
         !covered(record,guard.state,record.at)?'coverage':null;
-      record.metricsMissed=(record.metricsMissed??0)+(recordMetric(dir,record.at,
-        attemptedRead?{reason,elapsedMs,timing}:{reason:'budget-exhausted'})?0:1);
+      if(!recordMetric(dir,record.at,attemptedRead?{reason,elapsedMs,timing}:{reason:'budget-exhausted'})){
+        record.metricsMissed=(record.metricsMissed??0)+1;
+        const date=localDay(record.at);
+        const rows=record.missedByBuild??=[];
+        const row=rows.find(x=>x.version===metricsVersion&&x.date===date);
+        if(row)row.count++;
+        else rows.push({version:metricsVersion,date,count:1});
+        record.missedByBuild=rows.slice(-90);
+      }
       db.prepare('DELETE FROM recipients WHERE seen < ?').run(t-30*86400000);
       guard.prune(t);
       if(record.receiptSweep!==localDay(t)&&remaining(end)>100){
@@ -582,8 +598,8 @@ function checkEmptyStorage(dir,result,probe){
 export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options={}){
   const report=accountReport(dir,now,id,options);
   if(dir&&path.isAbsolute(dir)){
-    report.reliability={...reliability(dir,now,options.details),missedRefreshWrites:report.metricsMissed??0};
-    delete report.metricsMissed;
+    report.reliability={...reliability(dir,now,options.details),missedRefreshWrites:report.metricsMissed??0,missedByBuild:report.missedByBuild??[]};
+    delete report.metricsMissed;delete report.missedByBuild;
   }
   return report;
 }
@@ -672,7 +688,7 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       ['unknown','unconfigured','uninitialized'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
       !last||result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,metricsMissed:record.metricsMissed,reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
+    return {...result,metricsMissed:record.metricsMissed,missedByBuild:record.missedByBuild?.filter(x=>x.date>=new Date(Date.parse(localDay(now))-29*86400000).toISOString().slice(0,10)),reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket,resetsAt})=>({minutes,remaining,bucket,resetsAt})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}

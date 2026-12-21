@@ -136,6 +136,7 @@ test('broken metrics store cannot prevent accounting or invent successful reads'
   const r=report();
   assert.equal(r.reliability.status,'unavailable');
   assert.equal(r.reliability.missedRefreshWrites,1);
+  assert.equal(r.reliability.missedByBuild[0].count,1);
   assert.equal(r.daily.baseline,70);
 });
 test('profile diagnostic switch survives process restarts and rejects extra arguments',t=>{
@@ -155,7 +156,27 @@ test('profile diagnostic switch survives process restarts and rejects extra argu
     {env:{...process.env,CODEX_HOME:dir,PLUGIN_DATA:data},encoding:'utf8',timeout:5000});
   assert.notEqual(run('on','extra').status,0);
   assert.ok(JSON.parse(run('on').stdout).detailsUntil>Date.now());
-  assert.ok(startTiming(data,Date.now()));
+  assert.equal(startTiming(data,Date.now()),undefined); // separate development build
+  const installed=spawnSync(process.execPath,[path.join(cache,'plugin.mjs'),'doctor','--profile','--read-only'],
+    {env:{...process.env,CODEX_HOME:dir,PLUGIN_DATA:data},encoding:'utf8',timeout:5000});
+  assert.ok(JSON.parse(installed.stdout).reliability.detailsUntil>Date.now());
   assert.equal(JSON.parse(run('off').stdout).detailsUntil,null);
   assert.equal(startTiming(data,Date.now()),undefined);
+});
+
+test('same day upgrade retains separate aggregates without inheriting diagnostic consent',t=>{
+  const {dir}=fixture(t);
+  setDiagnostics(dir,'on',at);
+  recordMetric(dir,at,{elapsedMs:15});
+  const db=new DatabaseSync(path.join(dir,'reliability.sqlite'));
+  db.exec("UPDATE metrics SET body=json_set(body,'$.version','0.9.0')");
+  db.close();
+  assert.equal(startTiming(dir,at),undefined);
+  recordMetric(dir,at+1,{reason:'quota-timeout',elapsedMs:35,timing:{stage:'connect'}});
+  const stats=reliability(dir,at+2,true);
+  assert.equal(stats.today.failureStages.connect,1);
+  assert.equal(stats.today.attempts,1);
+  assert.equal(stats.previousBuilds[0].days[0].successes,1);
+  assert.equal(stats.events,undefined);
+  assert.equal(reliability(dir,at+31*86400000).previousBuilds.length,0);
 });

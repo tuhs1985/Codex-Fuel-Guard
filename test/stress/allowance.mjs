@@ -215,13 +215,16 @@ test('5,000 retained sessions, 48 contenders and a slow refresh preserve all dai
     id:'history-'+(i+1),n:54,at,delay:1400})));
   const times=rows.map(r=>r.ms).sort((a,b)=>a-b);
   const failed=rows.filter(r=>r.error);
+  const report=doctor(dir,at);
+  console.log('burst-ms',times[23],times[45],times.at(-1),Math.max(...rows.map(r=>r.workerMs??0)),
+    failed.length,rows.filter(r=>r.delivered?.length===1).length,report.reliability?.today?.maxMs??0,
+    report.reliability?.today?.failures?.['quota-timeout']??0,failed.filter(r=>r.error==='lock-timeout').length);
   console.log({retained:5000,contenders:48,p95:times[45],max:times.at(-1),failures:failed.length,
     reasons:[...new Set(failed.map(r=>r.error))]});
   assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');
   assert.equal(doctor(dir,at).daily.left,0);
   assert.equal(failed.length,0);
   assert.equal(rows.filter(r=>r.delivered.length===1).length,48);
-  console.log('burst-ms',times[23],times[45],times.at(-1),Math.max(...rows.map(r=>r.workerMs)));
   assert.ok(times.at(-1)<3000);
 });
 
