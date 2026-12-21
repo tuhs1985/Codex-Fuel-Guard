@@ -63,8 +63,12 @@ for(const burst of ['delayed','cold','cached'])for(let run=0;run<=10;run++){
     errors:rows.filter(r=>r.error).length,late:rows.filter(r=>r.internal>=2200).length,
     outer:rows.filter(r=>r.ms>=3000).length,
     ...Object.fromEntries(['ms','internal','lock','read','recovery','output','sql','other'].map(k=>[k,dist(k)]))};
+  if(summary.errors){
+    summary.failureKinds=rows.filter(r=>r.error).map(r=>['database is locked','database is busy','lock-timeout','quota-timeout','output-timeout','Daily recovery conflict','Local WAL storage required'].includes(r.error)?r.error:'other');
+  }
   fs.appendFileSync('runs.jsonl',JSON.stringify(summary)+String.fromCharCode(10));
   console.log(burst,run,summary.ms,summary.once,summary.reads);
+  if(summary.errors||summary.once!==48||summary.late||summary.outer||summary.reads!==(burst==='cached'?0:1))process.exitCode=1;
   cleanup();
 }
 }

@@ -181,19 +181,20 @@ async function acquire(db,end){
       return;
     }
     catch(e){
-      if(e.errcode!==5)throw e;
+      // SQLite can return an extended BUSY code during concurrent WAL recovery.
+      if((e.errcode&255)!==5)throw e;
       // Let other callbacks run while SQLite is busy. Stagger contenders
       // instead of synchronously sleeping each writer on the OS timer tick.
       // Bound polling during a long refresh. Avoid a busy loop when many
       // writers hit the tail together on CPU-constrained hosts.
-      if(!attempt)localDay(Date.now()); // Compile the calendar while waiting for the writer.
+      if(!attempt&&process.platform!=='win32')localDay(Date.now()); // Compile the calendar while waiting for the writer.
       const left=remaining(end);
       if(left<=1)break;
       // Windows timers can round up to a full tick per handoff. Yield
       // directly near deadline and use longer backoff only during reads.
       if(left<200&&process.platform==='win32')await new Promise(resolve=>setImmediate(resolve));
       else {
-        const backoff=Math.min(++attempt*2,left>850?48:5);
+        const backoff=Math.min(++attempt*2,left>850?(process.platform==='win32'?24:48):5);
         await new Promise(resolve=>setTimeout(resolve,1+(process.pid+attempt*7)%backoff));
       }
     }
@@ -280,6 +281,9 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     phase='identity';
     identity=hookIdentity(event);
     const {id,sessionId}=identity;
+    // Windows cold bursts serialize ICU startup if the first attempt
+    // takes the writer immediately. Warm up before contention there.
+    if(process.platform==='win32')localDay(now());
     phase='storage';
     fs.mkdirSync(dir,{recursive:true});
     db=new DatabaseSync(database(dir));
@@ -287,9 +291,11 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
     // Do not deserialize thousands of obsolete recipients just to discard
     // them. SQLite migrates the original map below under this same lock.
-    const saved=db.prepare(`SELECT json_replace(body,'$.state.sessions',json('{}')) AS body,
-      EXISTS(SELECT 1 FROM json_each(cache.body,'$.state.sessions')) AS migrate
-      FROM cache WHERE id=1`).get();
+    const saved=db.prepare(`SELECT CASE WHEN migrate THEN json_replace(body,'$.state.sessions',json('{}'))
+      ELSE body END AS body,migrate FROM (
+        SELECT body,EXISTS(SELECT 1 FROM json_each(cache.body,'$.state.sessions')) AS migrate
+        FROM cache WHERE id=1
+      )`).get();
     let record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
     let guard=new Guard(record.state,settings(record.day));

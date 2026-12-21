@@ -184,3 +184,24 @@ test('malformed hook input records a safe diagnostic without stdout',async t=>{
   assert.equal(doctor(dir).lastFailure.reason,'input');
   assert.equal(doctor(dir).health,'unavailable');
 });
+
+test('WAL recovery retries extended BUSY before issuing a single read',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=temporary(t);
+  const exec=DatabaseSync.prototype.exec;
+  let retries=0,reads=0;
+  t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
+    if(sql==='BEGIN IMMEDIATE'&&retries++===0)
+      throw Object.assign(Error('database is locked'),{errcode:261});
+    return exec.call(this,sql,...args);
+  });
+  const at=Date.now();
+  await observe(event,{dir,now:()=>at,read:async()=>{
+    reads++;
+    return {rateLimits:{limitId:'codex',planType:'pro',primary:{
+      usedPercent:30,windowDurationMins:10080,resetsAt:Math.floor(at/1000)+3600}}};
+  }});
+  assert.equal(reads,1);
+  assert.equal(retries,2);
+  assert.equal(doctor(dir,at).windows[0].remaining,70);
+});
