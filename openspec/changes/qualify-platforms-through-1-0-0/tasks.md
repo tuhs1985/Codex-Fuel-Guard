@@ -4,12 +4,12 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 
 ## 1. 0.9.1 — Reliability and per-target qualification
 
-- [ ] 1.1 Reproduce the frozen 0.9.0 baseline with one warm-up and ten serial runs. Record p50, p95, max, deadline misses, reads and recipient counts for cold, cached and delayed bursts.
-- [ ] 1.2 Separate refresh failures by stage and build in local summaries. Test mixed-version days, cache exclusion, 30-day retention, diagnostic expiry and redaction.
-- [ ] 1.3 Fix measured timeout causes and rerun the matched benchmark. Report the 1,980 ms goal separately from 2,200 and 3,000 ms deadlines. Verify stalled output, process death, recovery and 48 unique deliveries per slow burst.
-- [ ] 1.4 Split common checks from target checks in gates and qualification CLI. Verify explicit selection, unknown target rejection, compatibility of the unscoped aggregate and machine-readable blockers.
-- [ ] 1.5 Bind reviewed evidence to exact target and artifact. Test mixed maturity, missing CI, stale digests, shared and isolated defects, self-approval, 98/100 versus 99/100 and invalid dates.
-- [ ] 1.6 Update CI and qualification guide. Run Windows and portable suites, retain a sample four-row decision report and verify no automatic publication.
+- [x] 1.1 Reproduce the frozen 0.9.0 baseline with one warm-up and ten serial runs. Record p50, p95, max, deadline misses, reads and recipient counts for cold, cached and delayed bursts.
+- [x] 1.2 Separate refresh failures by stage and build in local summaries. Test mixed-version days, cache exclusion, 30-day retention, diagnostic expiry and redaction.
+- [x] 1.3 Fix measured timeout causes and rerun the matched benchmark. Report the 1,980 ms goal separately from 2,200 and 3,000 ms deadlines. Verify stalled output, process death, recovery and 48 unique deliveries per slow burst.
+- [x] 1.4 Split common checks from target checks in gates and qualification CLI. Verify explicit selection, unknown target rejection, compatibility of the unscoped aggregate and machine-readable blockers.
+- [x] 1.5 Bind reviewed evidence to exact target and artifact. Test mixed maturity, missing CI, stale digests, shared and isolated defects, self-approval, 98/100 versus 99/100 and invalid dates.
+- [x] 1.6 Update CI and qualification guide. Run Windows and portable suites, retain a sample four-row decision report and verify no automatic publication.
 
 ## 2. 0.9.2 — Setup and upgrades
 

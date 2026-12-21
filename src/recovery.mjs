@@ -39,9 +39,26 @@ export function restoreDay(dir,record){
   }
 }
 
+// Windows can briefly deny replacement while another handle is open.
+// Retry only the atomic rename of the same flushed bytes. Never unlink the
+// prior copy, repeat hook output or release the accounting writer mid-update.
+function replaceCopy(temp,target,end){
+  for(let attempt=0;;attempt++){
+    try{return fs.renameSync(temp,target);}
+    catch(error){
+      if(process.platform!=='win32'||!['EPERM','EBUSY'].includes(error.code)||
+         attempt>=2||end-performance.now()<20)throw error;
+      // This synchronous transaction is also used by policy edits. Leave
+      // room for a full Windows timer tick even for a 1 ms wait.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1);
+      if(performance.now()>=end)throw error;
+    }
+  }
+}
+
 // Flush and replace before committing SQLite. A crash between the two
 // commits leaves a detectable disagreement rather than a silent refund.
-export function checkpointDay(dir,record,stage,{flushReceipt=false}={}){
+export function checkpointDay(dir,record,stage,{flushReceipt=false,end=Infinity}={}){
   const day=record.day;
   if(!day)return;
   const hash=accountingDigest(day);
@@ -51,7 +68,7 @@ export function checkpointDay(dir,record,stage,{flushReceipt=false}={}){
   const target=file(dir),temp=target+'.'+randomUUID();
   try{
     fs.writeFileSync(temp,JSON.stringify({day,digest:digest(day)}),{flag:'wx',flush:true,mode:0o600});
-    fs.renameSync(temp,target);
+    replaceCopy(temp,target,end);
     record.recoveryDigest=hash;
   }finally{
     if(fs.existsSync(temp))fs.unlinkSync(temp);

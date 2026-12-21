@@ -184,3 +184,91 @@ test('malformed hook input records a safe diagnostic without stdout',async t=>{
   assert.equal(doctor(dir).lastFailure.reason,'input');
   assert.equal(doctor(dir).health,'unavailable');
 });
+
+test('a held WAL writer must time out without spinning or starting a read',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=temporary(t);
+  const db=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+  db.exec('PRAGMA journal_mode=WAL; BEGIN IMMEDIATE');
+  const exec=DatabaseSync.prototype.exec;
+  let attempts=0,reads=0;
+  t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
+    if(sql==='BEGIN IMMEDIATE')attempts++;
+    return exec.call(this,sql,...args);
+  });
+  try{
+    await assert.rejects(observe(event,{dir,budget:120,read:async()=>{reads++;}}),/lock-timeout/);
+  }finally{db.close();}
+  assert.equal(reads,0);
+  assert.ok(attempts>0&&attempts<100,'writer attempts in 120 ms: '+attempts);
+});
+
+if(process.platform==='win32'){
+  test('Windows WAL change wakes a cached hook before a delayed retry timer',async t=>{
+    const {DatabaseSync}=await import('node:sqlite');
+    const dir=temporary(t),at=Date.now();
+    let reads=0;
+    const options={dir,now:()=>at,read:async()=>{reads++;return sample(10);}};
+    await observe(event,options);
+    const db=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+    db.exec('BEGIN IMMEDIATE; CREATE TABLE writer_fixture(id INTEGER)');
+    // Coalesce retry timers beyond the hook deadline. The other writer
+    // commits on this same event loop, so blocking SQLite waits cannot pass.
+    const timer=globalThis.setTimeout;
+    t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>timer(fn,Math.max(600,ms),...args));
+    try{
+      const pending=observe({...event,session_id:'second-fixture'},{...options,budget:500});
+      await new Promise(resolve=>setImmediate(resolve));
+      db.exec('COMMIT');
+      await pending;
+    }finally{db.close();}
+    assert.equal(reads,1);
+    assert.equal(doctor(dir,at).storage.retainedSessions,2);
+  });
+
+  for(const fault of ['denied','disconnected']){
+    test(fault+' Windows directory notifications still allow a timed writer retry',async t=>{
+      const {DatabaseSync}=await import('node:sqlite');
+      const dir=temporary(t);
+      const db=new DatabaseSync(path.join(dir,'shadow.sqlite'));
+      db.exec('PRAGMA journal_mode=WAL; BEGIN IMMEDIATE');
+      let reads=0;
+      const watch=fs.watch;
+      t.mock.method(fs,'watch',(...args)=>{
+        if(fault==='denied')throw Object.assign(Error('denied'),{code:'EPERM'});
+        const watcher=watch(...args);
+        queueMicrotask(()=>watcher.emit('error',Error('lost notification stream')));
+        return watcher;
+      });
+      try{
+        const pending=observe(event,{dir,read:async()=>{reads++;return sample(10);}});
+        await new Promise(resolve=>setImmediate(resolve));
+        db.exec('ROLLBACK');
+        await pending;
+      }finally{db.close();}
+      assert.equal(reads,1);
+      assert.equal(doctor(dir).storage.retainedSessions,1);
+    });
+  }
+}
+
+test('WAL recovery retries extended BUSY before issuing a single read',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=temporary(t);
+  const exec=DatabaseSync.prototype.exec;
+  let retries=0,reads=0;
+  t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
+    if(sql==='BEGIN IMMEDIATE'&&retries++===0)
+      throw Object.assign(Error('database is locked'),{errcode:261});
+    return exec.call(this,sql,...args);
+  });
+  const at=Date.now();
+  await observe(event,{dir,now:()=>at,read:async()=>{
+    reads++;
+    return {rateLimits:{limitId:'codex',planType:'pro',primary:{
+      usedPercent:30,windowDurationMins:10080,resetsAt:Math.floor(at/1000)+3600}}};
+  }});
+  assert.equal(reads,1);
+  assert.equal(retries,2);
+  assert.equal(doctor(dir,at).windows[0].remaining,70);
+});

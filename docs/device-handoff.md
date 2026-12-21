@@ -1,4 +1,4 @@
-# Private device handoff · 0.9.0
+# Private device handoff · 0.9.1
 
 Use one signed-in Codex account and one daily policy. A reading on a second device does not grant another budget. There is no background synchronization. Treat the record as sensitive. Never paste it into Codex, a support report, a project or a public channel.
 
@@ -20,13 +20,13 @@ The day-scoped comparison value can link two same-policy exports during that day
 
 Both devices must use the same calendar and reset sequence. Each command needs an explicit fresh Codex weekly reading with account evidence. A cached identity alone is insufficient. Handled reset noise within a device keeps its existing anchor. Handoff anchors must match exactly. The first reset must follow the opening sample. Later periods begin at 100 and can start only after the previous reset. Each weekly period ends within seven days plus one minute of its start. The final period must cover the observation and still be current at use. Unknown history on upgrade, missing identity during the day, future timestamps, gaps, extra fields, unexplained carry and oversized records all prevent transfer. Preserve the local ledger. Do not edit the record to force acceptance.
 
-An early weekly refill can invalidate the prior scheduled end time. Version 0.9.0 retains that day's spending locally and blocks handoff for overlapping periods until a complete new day.
+An early weekly refill can invalidate the prior scheduled end time. Version 0.9.1 retains that day's spending locally and blocks handoff for overlapping periods until a complete new day.
 
 ## Before transferring
 
-Use only the same user's approved 0.9.0 installations. Operate in an ordinary private **local terminal**, not an agent tool. Make sure each profile has a normal hook observation today, the same IANA zone and the same explicitly chosen daily limit. Do not change a limit just to force compatibility. Keep the source's independent ledger and backup. A provisional destination may import, but a provisional source cannot establish today's original baseline. A new install needs independent evidence or a complete next day. A same-day migration from 0.7.9 lacks period history.
+Use only the same user's approved 0.9.1 installations. Operate in an ordinary private **local terminal**, not an agent tool. Make sure each profile has a normal hook observation today, the same IANA zone and the same explicitly chosen daily limit. Do not change a limit just to force compatibility. Keep the source's independent ledger and backup. A provisional destination may import, but a provisional source cannot establish today's original baseline. A new install needs independent evidence or a complete next day. A same-day migration from 0.7.9 lacks period history.
 
-Use Fuel Status to identify the installed version and source locally. On each device find the installed Fuel Status skill. Its launcher is two directories above the skill's SKILL.md in that same plugin. Never select a different cached version by recency. For example, the default cache layout is `.codex/plugins/cache/SOURCE/fuel-guard-preview/0.9.0` under your home directory. Replace SOURCE with your verified installation source. A custom CODEX_HOME changes this location.
+Use Fuel Status to identify the installed version and source locally. On each device find the installed Fuel Status skill. Its launcher is two directories above the skill's SKILL.md in that same plugin. Never select a different cached version by recency. For example, the default cache layout is `.codex/plugins/cache/SOURCE/fuel-guard-preview/0.9.1` under your home directory. Replace SOURCE with your verified installation source. A custom CODEX_HOME changes this location.
 
 ## Terminal steps
 

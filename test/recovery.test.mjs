@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {observe,doctor,changeAllowance} from '../src/plugin.mjs';
+import {checkpointDay} from '../src/recovery.mjs';
 
 process.env.TZ='UTC';
 const start=Date.parse('2026-12-13T12:00Z'),reset=start/1000+172800;
@@ -149,6 +150,66 @@ test('no data, failed reader, then valid quota still requires explicit reconcili
   assert.equal(report().daily.left,null);
   assert.equal(report().daily.needsReconciliation,true);
 });
+
+if(process.platform==='win32'){
+  test('transient Windows recovery rename conflicts preserve the reading and one receipt',async t=>{
+    const {init,send,copy,db,tick,out,report}=fixture(t);
+    await init();
+    const rename=fs.renameSync,failed=new Set();
+    t.mock.method(fs,'renameSync',(from,to)=>{
+      if(to===copy&&!failed.has(from)){
+        failed.add(from);
+        throw Object.assign(Error('file in use'),{code:failed.size===1?'EPERM':'EBUSY'});
+      }
+      return rename(from,to);
+    });
+    await send(54);
+    assert.equal(failed.size,2); // Accounting before output, then the receipt.
+    assert.equal(report().daily.used,15);
+    assert.equal(out.length,1);
+    assert.match(out[0],/0 points left/);
+    fs.unlinkSync(db);
+    tick();
+    await send(56);
+    assert.equal(report().daily.used,15);
+    assert.equal(out.filter(x=>x.includes('0 points left')).length,1);
+  });
+
+  test('expired budgets and unrelated I/O errors prevent Windows rename retries',t=>{
+    const {dir,copy}=fixture(t);
+    let attempts=0,code='EPERM';
+    t.mock.method(fs,'renameSync',()=>{attempts++;throw Object.assign(Error('failed'),{code});});
+    const save=end=>checkpointDay(dir,{day:{date:'2026-12-13'}},undefined,{end});
+    assert.throws(()=>save(0),{code});
+    assert.equal(attempts,1);
+    code='EIO';
+    assert.throws(()=>save(Infinity),{code});
+    assert.equal(attempts,2);
+    assert.equal(fs.existsSync(copy),false);
+  });
+
+  test('persistent Windows recovery denial rolls back and keeps the prior copy',async t=>{
+    const {init,send,copy,dir,out,report}=fixture(t);
+    await init();
+    const prior=fs.readFileSync(copy),rename=fs.renameSync;
+    let attempts=0;
+    const blocked=t.mock.method(fs,'renameSync',(from,to)=>{
+      if(to!==copy)return rename(from,to);
+      attempts++;
+      throw Object.assign(Error('access denied'),{code:'EPERM'});
+    });
+    await assert.rejects(send(54),{code:'EPERM'});
+    blocked.mock.restore();
+    assert.ok(attempts>0&&attempts<=3);
+    assert.deepEqual(fs.readFileSync(copy),prior);
+    assert.equal(fs.readdirSync(dir).filter(n=>n.startsWith('daily-recovery.json.')).length,0);
+    assert.equal(report().daily.used,7);
+    assert.ok(out.every(s=>s.includes('Storage unavailable')));
+    await send(54);
+    assert.equal(report().daily.used,15);
+    assert.equal(out.filter(s=>s.includes('0 points left')).length,1);
+  });
+}
 
 test('duplicate daily threshold remains acknowledged after primary loss',async t=>{
   const {init,send,tick,db,out,report}=fixture(t);

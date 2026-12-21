@@ -33,5 +33,12 @@
   "metrics-isolation": "broken metrics store cannot",
   "local-retention": "rolling reliability uses local calendar",
   "lock-counter": "lock and delivery failures",
-  "field-gate": "missing, simulated, stale"
+  "field-gate": "missing, simulated, stale",
+  "ci-redaction": "CI failure details preserve",
+  "mixed-build": "same day upgrade retains",
+  "profile-alias": "profile diagnostic switch survives",
+  "mac-order": "only absolute executable paths",
+  "alias-escape": "project directory alias excludes",
+  "wal-recovery": "WAL recovery retries extended BUSY",
+  "writer-spin": "a held WAL writer must time out without spinning"
 }

@@ -2,18 +2,28 @@ import {validSessionId,advisoryPolicy} from './core.mjs';
 
 import {settings} from './settings.mjs';
 
-// Hooks are short-lived. Reuse the same formatter across cache, ledger and
-// warning checks while allowing a new process or explicit TZ change to rebind.
+// Retain formatters for foreign ledger zones and rebind on TZ changes.
 let cachedZone,envZone;
 const calendars=new Map();
 export function localZone(){
   if(!cachedZone||envZone!==process.env.TZ){
     envZone=process.env.TZ;
-    cachedZone=new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Reuse an explicitly selected canonical TZ. Fall back to ICU for
+    // system defaults, unknown names and aliases to preserve ledger keys.
+    cachedZone=envZone&&(envZone==='UTC'||Intl.supportedValuesOf('timeZone').includes(envZone))
+      ?envZone:new Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
   return cachedZone;
 }
 export function localDay(at,timeZone=localZone()){
+  // Avoid constructing a locale formatter for the active calendar.
+  // Date uses the process zone including DST and fractional offsets.
+  if(timeZone===localZone()){
+    const d=new Date(at);
+    if(!Number.isFinite(d.getTime()))throw RangeError('Invalid date');
+    return [String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),
+      String(d.getDate()).padStart(2,'0')].join('-');
+  }
   if(!calendars.has(timeZone))calendars.set(timeZone,
     new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}));
   return calendars.get(timeZone).format(at);

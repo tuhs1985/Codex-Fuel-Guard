@@ -9,7 +9,7 @@ function buildVersion(){
   try{return JSON.parse(fs.readFileSync(manifest,'utf8')).version??'unknown';}
   catch{return 'development';}
 }
-const version=buildVersion();
+export const version=buildVersion();
 const file=dir=>path.join(dir,'reliability.sqlite');
 const limits=[50,100,200,300,400,500,600,750,900,1100,1300,1500,1700,2000,2500,3000];
 const categories=['quota-timeout','quota-read','codex-not-found','clock-regression','coverage','lock-timeout','budget-exhausted','output','storage'];
@@ -26,11 +26,18 @@ function open(dir,readOnly){
 }
 function load(db,now){
   const row=db.prepare('SELECT body FROM metrics WHERE id=1').get();
-  const data=row?JSON.parse(row.body):{version,days:{},streak:0,lastSuccess:null};
-  if(data.version!==version)return {version,days:{},streak:0,lastSuccess:null};
+  let data=row?JSON.parse(row.body):{version,days:{},streak:0,lastSuccess:null};
+  // Keep prior daily aggregates only. Consent and event details never transfer.
+  if(data.version!==version){
+    const previous=[...(data.previous??[]),{version:data.version,days:data.days}];
+    data={version,days:{},streak:0,lastSuccess:null,previous:previous.slice(-30)};
+  }
   const today=localDay(now);
   const cutoff=new Date(Date.parse(today+'T00:00Z')-29*86400000).toISOString().slice(0,10);
-  for(const date of Object.keys(data.days))if(date<cutoff)delete data.days[date];
+  for(const build of [data,...(data.previous??[])]){
+    for(const date of Object.keys(build.days))if(date<cutoff)delete build.days[date];
+  }
+  data.previous=data.previous?.filter(b=>Object.keys(b.days).length);
   if(!Number.isSafeInteger(data.until)||!(now>=data.until-hour&&now<data.until)){
     delete data.events;
     delete data.until;
@@ -68,7 +75,7 @@ export function startTiming(dir,now){
   try{
     db=open(dir,true);
     const until=db?.prepare("SELECT json_extract(body,'$.until') AS expiry FROM metrics WHERE id=1").get()?.expiry;
-    if(Number.isSafeInteger(until)&&now>=until-hour&&now<until)return {until};
+    if(db?.prepare("SELECT json_extract(body,'$.version') AS build FROM metrics WHERE id=1").get()?.build===version&&Number.isSafeInteger(until)&&now>=until-hour&&now<until)return {until};
   }catch{/* Monitoring always takes priority. */}
   finally{db?.close();}
 }
@@ -80,6 +87,12 @@ export function recordMetric(dir,now,{reason,elapsedMs,timing}){
       const day=data.days[localDay(now)]??=empty();
       if(reason&&!categories.includes(reason))reason='quota-read';
       if(reason)day.failures[reason]=(day.failures[reason]??0)+1;
+      if(reason){
+        const stage=stages.includes(timing?.stage)?timing.stage:
+          reason==='lock-timeout'?'lock':reason==='output'?'output':reason==='storage'?'storage':'unknown';
+        day.failureStages??={};
+        day.failureStages[stage]=(day.failureStages[stage]??0)+1;
+      }
       const read=Number.isFinite(elapsedMs);
       const ms=read?Math.max(0,Math.round(elapsedMs)):null;
       if(read){
@@ -131,7 +144,8 @@ export function reliability(dir,now=Date.now(),details=false){
     const data=load(db,now);
     const days=Object.keys(data.days).sort().slice(-30).map(date=>({date,...describe(data.days[date])}));
     const today=localDay(now);
-    return {status:'recorded',version,today:days.find(x=>x.date===today)??{date:today,...describe(empty())},
+    return {status:'recorded',version,previousBuilds:(data.previous??[]).map(b=>({version:b.version,
+      days:Object.keys(b.days).sort().map(date=>({date,...describe(b.days[date])}))})),today:days.find(x=>x.date===today)??{date:today,...describe(empty())},
       days,lastSuccess:data.lastSuccess,consecutiveFailures:data.streak,lastRecovery:data.lastRecovery??null,
       outageSince:data.since??null,outageMs:data.streak?Math.max(0,now-data.since):0,
       detailsUntil:data.until??null,...(details&&data.until?{events:data.events}:{})};

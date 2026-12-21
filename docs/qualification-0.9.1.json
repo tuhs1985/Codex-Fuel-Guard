@@ -1,0 +1,197 @@
+{
+  "version": "0.9.1",
+  "commit": "87d12f6fc0e50507220bf32bdf263d00f4fc85b7",
+  "clean": true,
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v24.17.0",
+  "started": "2026-12-21T04:03:00.446Z",
+  "required": "alpha",
+  "steps": {
+    "functional": {
+      "ok": true,
+      "ms": 10696,
+      "exit": 0,
+      "pass": 209,
+      "skips": 2,
+      "incidents": 41,
+      "missing": [],
+      "valid": true
+    },
+    "stress": {
+      "ok": true,
+      "ms": 8181,
+      "exit": 0,
+      "valid": true,
+      "pass": 21,
+      "burst": {
+        "p50Ms": 1739,
+        "p95Ms": 2045,
+        "maxMs": 2070,
+        "workerMaxMs": 2031,
+        "errors": 0,
+        "deliveredOnce": 48,
+        "refreshMaxMs": 1404,
+        "quotaTimeouts": 0,
+        "lockTimeouts": 0,
+        "beforeReadMs": 12
+      }
+    },
+    "handoff": {
+      "ok": true,
+      "ms": 1197,
+      "exit": 0,
+      "valid": true
+    },
+    "mutations": {
+      "ok": true,
+      "ms": 4738,
+      "exit": 0,
+      "valid": true,
+      "score": "Mutations detected 11/11"
+    },
+    "pack-windows-x64": {
+      "ok": true,
+      "ms": 731,
+      "exit": 0,
+      "valid": true
+    },
+    "pack-macos-arm64": {
+      "ok": true,
+      "ms": 418,
+      "exit": 0,
+      "valid": true
+    },
+    "pack-linux-x64": {
+      "ok": true,
+      "ms": 437,
+      "exit": 0,
+      "valid": true
+    },
+    "pack-linux-arm64": {
+      "ok": true,
+      "ms": 432,
+      "exit": 0,
+      "valid": true
+    },
+    "upgrade": {
+      "ok": true,
+      "ms": 582,
+      "exit": 0,
+      "valid": true
+    },
+    "reset": {
+      "ok": true,
+      "ms": 450,
+      "exit": 0,
+      "valid": true
+    },
+    "firstUse": {
+      "ok": true,
+      "ms": 33377,
+      "exit": 0,
+      "valid": true,
+      "pass": 19
+    }
+  },
+  "hashes": {
+    "windows-x64": "ab7065552ca26d9a06d6eda2ca985b7c86eadee4617849bba9c6a015415f3617",
+    "macos-arm64": "c131a89d7710b560147d19617f27d4000d7bbc9450354543513c2d6bb447dd21",
+    "linux-x64": "770a9349a5faafd0d8b139befe5aea25642b9d06d273023716644b0826681a97",
+    "linux-arm64": "209fe79271b3d59107896572efb32eb21059fbd2e4990c9dfd8af9c9d78b68a9"
+  },
+  "status": "passed",
+  "selected": null,
+  "variant": "picker",
+  "gates": {
+    "development": true,
+    "alpha": true,
+    "beta": false,
+    "rc": false,
+    "stable": false,
+    "missing": [
+      "windows-x64",
+      "macos-arm64",
+      "linux-x64",
+      "linux-arm64"
+    ],
+    "matrix": {
+      "windows-x64": {
+        "version": "0.9.1",
+        "target": "windows-x64",
+        "variant": "picker",
+        "sha256": "ab7065552ca26d9a06d6eda2ca985b7c86eadee4617849bba9c6a015415f3617",
+        "beta": true,
+        "rc": false,
+        "stable": false,
+        "blockers": [
+          "artifact-review",
+          "ci",
+          "critical-review",
+          "desktop",
+          "field",
+          "signoff"
+        ],
+        "level": "beta"
+      },
+      "macos-arm64": {
+        "version": "0.9.1",
+        "target": "macos-arm64",
+        "variant": "picker",
+        "sha256": "c131a89d7710b560147d19617f27d4000d7bbc9450354543513c2d6bb447dd21",
+        "beta": false,
+        "rc": false,
+        "stable": false,
+        "blockers": [
+          "target-fixtures",
+          "artifact-review",
+          "ci",
+          "critical-review",
+          "desktop",
+          "field",
+          "signoff"
+        ],
+        "level": "experimental"
+      },
+      "linux-x64": {
+        "version": "0.9.1",
+        "target": "linux-x64",
+        "variant": "picker",
+        "sha256": "770a9349a5faafd0d8b139befe5aea25642b9d06d273023716644b0826681a97",
+        "beta": false,
+        "rc": false,
+        "stable": false,
+        "blockers": [
+          "target-fixtures",
+          "artifact-review",
+          "ci",
+          "critical-review",
+          "desktop",
+          "field",
+          "signoff"
+        ],
+        "level": "experimental"
+      },
+      "linux-arm64": {
+        "version": "0.9.1",
+        "target": "linux-arm64",
+        "variant": "picker",
+        "sha256": "209fe79271b3d59107896572efb32eb21059fbd2e4990c9dfd8af9c9d78b68a9",
+        "beta": false,
+        "rc": false,
+        "stable": false,
+        "blockers": [
+          "target-fixtures",
+          "artifact-review",
+          "ci",
+          "critical-review",
+          "desktop",
+          "field",
+          "signoff"
+        ],
+        "level": "experimental"
+      }
+    }
+  },
+  "finished": "2026-12-21T04:04:01.690Z"
+}

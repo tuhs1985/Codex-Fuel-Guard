@@ -6,7 +6,9 @@ Run from a clean source checkout with Node 24. Use one invocation at a time. The
 |---|---|
 | `npm run qualify -- --portable` | Functional and regression tests, simulated stress, handoff races and mutation checks on this host |
 | `npm run qualify -- --portable --package` | Also build and verify archives on Windows |
-| `npm run qualify` | On Windows also run historical upgrade, early reset, real CLI disposable first-use and rollback tests. Else portable only |
+| `npm run qualify -- --target=windows-x64 --require=beta` | Windows picker with historical upgrade, early reset, disposable first-use and rollback checks |
+| `npm run qualify -- --require=alpha` | On Windows build every picker and run Windows checks, retaining the full matrix. Other hosts run portable checks |
+| `npm run qualify` | Unscoped Windows beta requires fixture evidence for every target. Other hosts default to portable alpha |
 | `npm run qualify -- --require=rc --evidence=review.json` | Full Windows run with reviewed desktop results |
 | `npm run qualify -- --require=stable --evidence=review.json` | Also require zero open critical issues |
 
@@ -24,9 +26,15 @@ Read .local/qualification/report.json for host, source revision, counts, skipped
 
 ## Promotion
 
-Development requires functional and incident passes. Alpha adds the full offline stress, generated histories, fault and mutation checks. Beta adds Windows packaging, first use, upgrade and rollback. Each requested step must pass even when requesting a lower gate. Gates describe this host and run. Review all CI hosts separately before distribution.
+Development requires functional and incident passes. Alpha adds the full offline stress, generated histories, fault and mutation checks. Beta adds packaging, launcher, first use, upgrade, reset and rollback checks per target. Each requested step must pass even when requesting a lower gate. Gates describe this host and run. Review all CI hosts separately before distribution.
 
-RC also requires clean source and independent native Desktop results for every target in scripts/targets.mjs. Give each tester their own private kit with EVIDENCE.md. Review their redacted record against docs/beta-checklist.md and docs/beta-evidence.md. Copy evidence-template.json to a private review.json outside the checkout. Keep the verified version and exact picker hashes. Mark kind as native-desktop, independent and reviewed as true only when established. Enter pass for each successful check. Trust requires human review, execution requires observed hooks, and warningOnce requires exactly one targeted synthetic delivery with no repeat after restart or in another project. Missing, blocked and simulated checks remain unqualified. Record the reviewed openCritical count for stable. Treat data loss, unauthorized spending changes, misrouting and silent monitoring failures as blockers until assessed. The file represents manual attestations and cannot authenticate a tester. Nothing publishes automatically.
+From 0.9.1, select --target=windows-x64, macos-arm64, linux-x64 or linux-arm64 on the Windows packaging host. Default variant is picker. Use --target=windows-x64 --variant=catalog for separate catalog review. Unscoped checks require every picker for the requested grade. An unavailable row means this run has no artifact for that target. CI portable jobs only establish shared results. A missing unrelated row cannot veto a selected target. Run one selector at a time and preserve reports before starting another run.
+
+The matrix lists blockers through stable even when beta has passed. The Windows historical first-use fixture installs via the local catalog. Actual picker import remains an independent Desktop check. For other platforms supply verified fixture results in the exact target review row (launcher, firstUse, upgrade, reset, rollback). A failing local test cannot be overridden by an attestation. Set shared openCritical for shared or uncertain scope, and set each row's openCritical for isolated issues. Positive critical counts block even beta. Withhold distribution for any failed safety checks.
+
+RC also requires a clean checkout, applicable green CI (ci set to pass), zero reviewed critical counts, selfApproved explicitly false and independent native Desktop results for each selected artifact. Stable also needs maintainerApproved and supportReviewed true after sign-off on the exact artifact, support scope, known issues and rollback. These fields are manual review decisions. Never infer them from exported observations or automatically publish. Include only approved artifacts in a stable release. Withdraw eligibility and identify the fallback when a regression emerges.
+
+Use the version, target, variant and hash together. Never transfer a result between variants or rebuilt ZIPs. Give each tester their own private kit with EVIDENCE.md. Review their redacted record against docs/beta-checklist.md and docs/beta-evidence.md. Copy evidence-template.json to a private review.json outside the checkout. Keep the verified version and exact artifact hashes. Mark kind as native-desktop, independent and reviewed as true only when established. Enter pass for each successful check. Trust requires human review, execution requires observed hooks, and warningOnce requires exactly one targeted synthetic delivery with no repeat after restart or in another project. Missing, blocked and simulated checks remain unqualified. Record the reviewed openCritical count for stable. Treat data loss, unauthorized spending changes, misrouting and silent monitoring failures as blockers until assessed. The file represents manual attestations and cannot authenticate a tester. Nothing publishes automatically.
 
 ## Native reliability gate from 0.8.7
 
@@ -35,3 +43,9 @@ Each reviewed target entry must also contain a field record for the same version
 Set field.source to native-workload and field.reviewed to true after review. Enter zero for consecutiveFailures and missedRefreshWrites only when verified. For field.days copy just date (YYYY-MM-DD), attempts and successes from each active local date in the measurement period, at most 30. Do not copy raw diagnostics. Include all failed reads. Require at least two distinct active days, 100 total attempts and at least 99 percent success across attempts. This is an initial release criterion, not an uptime guarantee. Missing evidence blocks RC and stable, without blocking offline beta qualification.
 
 See [offline private observations](private-evidence.md). The desktop review separately requires GUI import, each callback, each skill, permission review, upgrade, paired rollback, ordinary and persistent receipt, persistent duplicate suppression, extension request and explicit user decision. Never infer these from the ordinary warning result.
+
+## CI diagnostics and replay
+
+In the Actions summary look for the failing fixture and assertion line. Use the matching checkout when resolving those lines. The uploaded report retains only limited failure metadata, including source locations, selected numeric assertion values and known error codes. Raw TAP stays local. For the slow burst compare p50Ms, p95Ms and maxMs (spawn through exit), workerMaxMs (process lifetime at output), refreshMaxMs, lockTimeouts, quotaTimeouts, errors and deliveredOnce. Missing metrics are unknown. Keep separate suites serial on shared runners while preserving the 48-process burst.
+
+Run node scripts/benchmark.mjs baseline and then node scripts/benchmark.mjs candidate in separate passes on the same host. The former extracts frozen 179b81d. Keep row zero as warm-up only. See validation-0.9.1.md for the results.
