@@ -45,18 +45,20 @@ function child(dir,args){
 async function worker({id,n,at,action,delay=350}){
   const dir=process.env.PLUGIN_DATA;
   const delivered=[];
+  const started=performance.now();let beforeRead=0;
   try{
     if(action==='override'){
       changeAllowance(dir,{date:'2026-12-13',scope:'thread',issuer:id,authorized:true,limit:20},at);
     }else{
       await observe(hook(id),{dir,now:()=>at,read:async()=>{
+        beforeRead=Math.round(performance.now()-started);
         if(action==='crash')process.exit(23);
         fs.appendFileSync(path.join(dir,'reads'),'x');
         await wait(delay);
         return raw(n);
       },deliver:async x=>delivered.push(x.hookSpecificOutput.additionalContext)});
     }
-    console.log(JSON.stringify({id,delivered,workerMs:Math.round(performance.now())}));
+    console.log(JSON.stringify({id,delivered,beforeRead,workerMs:Math.round(performance.now())}));
   }catch(e){console.log(JSON.stringify({id,error:e.message}));}
 }
 if(process.argv[2]?.startsWith('{')){
@@ -218,7 +220,7 @@ test('5,000 retained sessions, 48 contenders and a slow refresh preserve all dai
   const report=doctor(dir,at);
   console.log('burst-ms',times[23],times[45],times.at(-1),Math.max(...rows.map(r=>r.workerMs??0)),
     failed.length,rows.filter(r=>r.delivered?.length===1).length,report.reliability?.today?.maxMs??0,
-    report.reliability?.today?.failures?.['quota-timeout']??0,failed.filter(r=>r.error==='lock-timeout').length);
+    report.reliability?.today?.failures?.['quota-timeout']??0,failed.filter(r=>r.error==='lock-timeout').length,Math.max(...rows.map(r=>r.beforeRead??0)));
   console.log({retained:5000,contenders:48,p95:times[45],max:times.at(-1),failures:failed.length,
     reasons:[...new Set(failed.map(r=>r.error))]});
   assert.equal(fs.readFileSync(path.join(dir,'reads'),'utf8'),'x');

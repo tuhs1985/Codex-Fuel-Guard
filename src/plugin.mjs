@@ -192,7 +192,7 @@ async function acquire(db,end){
       // directly near deadline and use longer backoff only during reads.
       if(left<200&&process.platform==='win32')await new Promise(resolve=>setImmediate(resolve));
       else {
-        const backoff=Math.min(++attempt,left>850?24:5);
+        const backoff=Math.min(++attempt*2,left>850?48:5);
         await new Promise(resolve=>setTimeout(resolve,1+(process.pid+attempt*7)%backoff));
       }
     }
@@ -296,7 +296,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       guard.state.windows['codex:10080']={key:'codex:10080',bucket:'codex',minutes:10080,
         accountAnchor:anchorDay.account,resetsAt:anchorDay.reset,remaining:anchorDay.low,seenAt:anchorDay.seen,available:false,fired:[],recovery:{}};
     }
-    let saveRecipient=sessionStore(db,guard.state,id);
+    let saveRecipient;
     const t=now();
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
       record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
@@ -308,11 +308,17 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       const timing=startTiming(dir,t)??{};
       let attemptedRead=false;
       const refreshStart=performance.now();
+      // Begin the bounded read before migrating a legacy recipient map.
+      // Use its I/O wait for the migration, still under the same writer
+      // lock. A storage failure must roll back, never become a read error.
+      const pendingRead=refresh((signal,clock)=>{
+        attemptedRead=true;
+        return read(signal,clock);
+      },end,timing);
+      try{saveRecipient=sessionStore(db,guard.state,id);}
+      catch(error){await pendingRead.catch(()=>{});throw error;}
       try{
-        const raw=await refresh((signal,clock)=>{
-          attemptedRead=true;
-          return read(signal,clock);
-        },end,timing);
+        const raw=await pendingRead;
         const observed=now();
         if(observed<=guard.state.lastSample)throw Error('clock-regression');
         guard.update(raw,observed);
@@ -352,6 +358,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         try{pruneReceipts(dir,t,performance.now()+25);}catch{/* Best effort only. */}
       }
     }
+    saveRecipient??=sessionStore(db,guard.state,id);
     let state=guard.state;
     const recipient=fingerprint(id);
     const name=event.hook_event_name;

@@ -44,7 +44,7 @@ const original=fs.readFileSync('test/stress/allowance.mjs','utf8');
 const head=original.slice(0,original.indexOf("test('replay")).replaceAll('../../src/','./src/')
   .replace('import {observe','import {metrics,observe')
   .replace('const delivered=[];','const delivered=[];const start=performance.now();')
-  .replace('{id,delivered,workerMs:Math.round(performance.now())}', '{id,delivered,...metrics,internal:performance.now()-start}')
+  .replace('{id,delivered,beforeRead,workerMs:Math.round(performance.now())}', '{id,delivered,...metrics,internal:performance.now()-start}')
   .replace('{id,error:e.message}', '{id,error:e.message,...metrics,internal:performance.now()-start}');
 const workload=original.slice(original.indexOf('  const dir=temp(t);',original.indexOf("test('5,000")),original.indexOf('  const times=',original.indexOf("test('5,000")));
 assert.match(workload,/delay:1400/);

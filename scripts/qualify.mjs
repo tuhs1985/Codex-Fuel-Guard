@@ -57,8 +57,8 @@ const complete=t=>({valid:/^# pass [1-9]\d*$/m.test(t)&&/^# skipped 0$/m.test(t)
 step('functional',[...testArgs,'test/*.test.mjs'],t=>functional(t,incidents,process.platform));
 // Keep the 48-process workload isolated from the fault suite. Preserve all deadlines.
 step('stress',['--test','--test-reporter=tap','--test-concurrency=1','test/stress/*.mjs'],t=>{
-  const burst=t.match(/^# burst-ms (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/m);
-  const fields=['p50Ms','p95Ms','maxMs','workerMaxMs','errors','deliveredOnce','refreshMaxMs','quotaTimeouts','lockTimeouts'];
+  const burst=t.match(/^# burst-ms (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/m);
+  const fields=['p50Ms','p95Ms','maxMs','workerMaxMs','errors','deliveredOnce','refreshMaxMs','quotaTimeouts','lockTimeouts','beforeReadMs'];
   return {...complete(t),burst:burst&&Object.fromEntries(fields.map((k,i)=>[k,Number(burst[i+1])]))};
 });
 step('handoff',['scripts/stress-handoff.mjs']);
