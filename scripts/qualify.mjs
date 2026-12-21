@@ -1,3 +1,4 @@
+import {failures} from './failures.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -39,6 +40,10 @@ function step(name,args,inspect=()=>({valid:true})){
   try{info=inspect(stdout);}catch{info={valid:false};}
   results[name]=p.status===0&&!p.error&&info.valid===true;
   report.steps[name]={ok:results[name],ms:Date.now()-start,exit:p.status,error:p.error?.code,...info};
+  if(!results[name]){
+    report.steps[name].failures=failures(stdout);
+    console.log('Failure details',JSON.stringify(report.steps[name].failures));
+  }
   console.log(name,report.steps[name]);
   save();
 }
