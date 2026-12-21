@@ -430,7 +430,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         session.pendingReceiptBackup=true;
         saveRecipient();
         record.state=state;
-        if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)));
+        if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)),{end});
         else put.run(JSON.stringify(record));
         db.exec('COMMIT');
 
@@ -536,7 +536,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     }
     const prior=record.recoveryDigest;
     // Include the successful daily receipt in the newly written recovery copy.
-    checkpointDay(dir,record,undefined,{flushReceipt});
+    checkpointDay(dir,record,undefined,{flushReceipt,end});
     if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
     db.exec('COMMIT');
     if(storageDown)try{fs.unlinkSync(marker);}catch{}
