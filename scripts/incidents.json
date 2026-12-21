@@ -39,5 +39,6 @@
   "profile-alias": "profile diagnostic switch survives",
   "mac-order": "only absolute executable paths",
   "alias-escape": "project directory alias excludes",
-  "wal-recovery": "WAL recovery retries extended BUSY"
+  "wal-recovery": "WAL recovery retries extended BUSY",
+  "writer-spin": "a held WAL writer must time out without spinning"
 }

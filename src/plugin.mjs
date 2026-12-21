@@ -163,42 +163,73 @@ async function refresh(read,end,timing){
   }finally{clearTimeout(timer);}
 }
 
-// Avoid a full Windows timer tick at each writer handoff. Yield between
-// retries so in-process readers and the quota deadline can still run.
-async function acquire(db,end){
-  db.exec('PRAGMA busy_timeout=0');
-  let wal=false,attempt=0;
-  while(remaining(end)>0){
-    try{
-      // Readers can retain an old snapshot while the hook commits its
-      // acknowledgement. Retry initial conversion before emitting anything.
-      if(!wal){
-        const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
-        if(mode!=='wal')throw Error('Local WAL storage required');
-        wal=true;
-      }
-      db.exec('BEGIN IMMEDIATE');
-      return;
-    }
-    catch(e){
-      // SQLite can return an extended BUSY code during concurrent WAL recovery.
-      if((e.errcode&255)!==5)throw e;
-      // Let other callbacks run while SQLite is busy. Stagger contenders
-      // instead of synchronously sleeping each writer on the OS timer tick.
-      // Bound polling during a long refresh. Avoid a busy loop when many
-      // writers hit the tail together on CPU-constrained hosts.
-      if(!attempt&&process.platform!=='win32')localDay(Date.now()); // Compile the calendar while waiting for the writer.
-      const left=remaining(end);
-      if(left<=1)break;
-      // Windows timers can round up to a full tick per handoff. Yield
-      // directly near deadline and use longer backoff only during reads.
-      if(left<200&&process.platform==='win32')await new Promise(resolve=>setImmediate(resolve));
-      else {
-        const backoff=Math.min(++attempt*2,left>850?(process.platform==='win32'?24:48):5);
-        await new Promise(resolve=>setTimeout(resolve,1+(process.pid+attempt*7)%backoff));
-      }
-    }
+// Windows can round every timer to the same ~16 ms tick. Listen only while
+// contended, and watch the directory so SQLite can replace the WAL freely.
+// A notification is a retry hint, never evidence of lock ownership.
+function writerWake(dir){
+  let watcher,wake,enabled=process.platform==='win32';
+  function close(){
+    watcher?.close();
+    watcher=undefined;
   }
+  function listen(){
+    try{
+      const current=fs.watch(dir,{persistent:false},(_,name)=>{
+        if(name!=='shadow.sqlite-wal'||current!==watcher)return;
+        close();
+        wake?.();
+      });
+      watcher=current;
+      current.on('error',()=>{
+        if(current===watcher){enabled=false;close();}
+      });
+    }catch{enabled=false;} // Directory monitoring can be denied or unsupported.
+  }
+  function wait(ms,attempt){
+    // One wake per subscription. Stagger rearming so a flurry of WAL writes
+    // doesn't wake every losing contender on every page of the next commit.
+    // Skip the often-aligned low two bits of Windows process IDs.
+    if(enabled&&!watcher&&(attempt===1||((process.pid>>>2)+attempt)%4===0))listen();
+    return new Promise(resolve=>{
+      const timer=setTimeout(done,ms);
+      function done(){
+        wake=undefined;
+        clearTimeout(timer);
+        resolve();
+      }
+      wake=done;
+    });
+  }
+  return {wait,close};
+}
+
+async function acquire(db,end,dir){
+  db.exec('PRAGMA busy_timeout=0');
+  let wal=false,attempt=0,retry;
+  try{
+    while(remaining(end)>0){
+      try{
+        // A reader may retain an old snapshot. Retry initial WAL conversion
+        // before emitting anything.
+        if(!wal){
+          const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
+          if(mode!=='wal')throw Error('Local WAL storage required');
+          wal=true;
+        }
+        db.exec('BEGIN IMMEDIATE');
+        return;
+      }catch(e){
+        // Include extended BUSY codes during concurrent WAL recovery.
+        if((e.errcode&255)!==5)throw e;
+        if(!attempt&&process.platform!=='win32')localDay(Date.now());
+        const left=remaining(end);
+        if(left<=1)break;
+        retry??=writerWake(dir);
+        const backoff=Math.min(++attempt*2,left>850?48:5,left);
+        await retry.wait(1+(process.pid+attempt*7)%backoff,attempt);
+      }
+    }
+  }finally{retry?.close();}
   throw Error('lock-timeout');
 }
 
@@ -287,7 +318,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     phase='storage';
     fs.mkdirSync(dir,{recursive:true});
     db=new DatabaseSync(database(dir));
-    await acquire(db,deliver&&budget>=1000?end-45:end);
+    await acquire(db,deliver&&budget>=1000?end-45:end,dir);
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
     // Do not deserialize thousands of obsolete recipients just to discard
     // them. SQLite migrates the original map below under this same lock.
@@ -405,7 +436,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
 
         // Another hook may have advanced the account, policy or recipient
         // between transactions. Recompute advice under the new writer lock.
-        await acquire(db,end);
+        await acquire(db,end,dir);
         record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
         restoreDay(dir,record);
         guard=new Guard(record.state,settings(record.day));
