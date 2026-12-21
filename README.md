@@ -1,10 +1,12 @@
-# Fuel Guard 0.9.0 · Private beta candidate
+# Fuel Guard 0.9.0 · Cross-platform beta
 
 ![Fuel Guard](assets/icon.png)
 
 Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in account at session start, prompt submission and tool completion. A tool-free stretch can pass a threshold before there is an opportunity to warn. No daemon, monitoring inference or separate API key is required.
 
-**MIT licensed · pre-release build.** The [published 0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains current. Keep evaluation separate from an existing installation. The original daemon is archived.
+**[Download the 0.9.0 prerelease](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.9.0-beta)** · [MIT license](LICENSE) · [Roadmap through 1.0.0](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/openspec/changes/qualify-platforms-through-1-0-0/tasks.md)
+
+The default branch tracks plugin development. Use the tagged downloads and matching checksums for testing. The [0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains available separately. The original daemon is archived.
 
 ## Local reliability in 0.9.0
 
@@ -26,9 +28,9 @@ Thanks to Daniel for isolating the Mac newline issue and contributing the origin
 
 Version 0.9.0 checks for a sustained refill if the weekly reset moves forward ahead of schedule. Expect temporarily unavailable weekly coverage until a second eligible observation. Automatic recovery preserves earlier daily usage and existing user limits. No additional monitoring turns are scheduled. See [diagnostics](docs/diagnostics.md) for the evidence required and the limits of detection.
 
-## Private testers
+## Testing the beta
 
-Use the **START-HERE.md** supplied with your matching picker. Run on one device at a time. The **EVIDENCE.md** form distinguishes hook output from confirmed receipt. Use **Fuel Configure** to request a silent-gap test. It simulates the 21% to 4% drop in memory without waiting or draining real quota. An actual tool-free task can still run out before the next boundary. See [qualification evidence](docs/compatibility.md).
+Follow the [tester checklist](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/docs/beta-checklist.md) and [feedback form](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/docs/beta-evidence.md). Private kits include these as **START-HERE.md** and **EVIDENCE.md**. Run on one device at a time. The **EVIDENCE.md** form distinguishes hook output from confirmed receipt. Use **Fuel Configure** to request a silent-gap test. It simulates the 21% to 4% drop in memory without waiting or draining real quota. An actual tool-free task can still run out before the next boundary. See [qualification evidence](docs/compatibility.md).
 
 ## First chat after installation and hook review
 
@@ -38,12 +40,12 @@ If only Fuel Status or Fuel Doctor appears, ask either to open its sibling Fuel 
 
 ## 0.9.0 test packages
 
-Use a disposable profile and external Node 24 with SQLite. Runtime bundles are private qualification builds only. No system runtime is installed by the plugin. Keep working 0.7.9 installations in place until a controlled upgrade. Each picker contains one plugin.
+Use a disposable profile and external Node 24 with SQLite. Runtime bundles are private qualification builds only. No system runtime is installed by the plugin. Back up the closed data directory before upgrading an existing installation. Each picker contains one plugin.
 
 | Target | Picker ZIP | Evidence |
 |---|---|---|
-| Windows x64 | fuel-guard-0.9.0-picker.zip | Windows fixture tests |
-| Apple Silicon | fuel-guard-0.9.0-macos-arm64-picker.zip | Experimental, awaiting a Mac |
+| Windows x64 | fuel-guard-0.9.0-picker.zip | Automated tests and local Desktop upgrade, independent review pending |
+| Apple Silicon | fuel-guard-0.9.0-macos-arm64-picker.zip | Experimental, awaiting native 0.9.0 testing |
 | Linux x64 | fuel-guard-0.9.0-linux-x64-picker.zip | Offline CLI fixture, desktop unverified |
 | Linux ARM64 | fuel-guard-0.9.0-linux-arm64-picker.zip | Experimental, awaiting an ARM64 host |
 
@@ -78,7 +80,7 @@ codex plugin add fuel-guard-preview@fuel-guard-lab
 
 4. In Settings → Hooks review SessionStart, UserPromptSubmit and PostToolUse for Fuel Guard. Each runs the packaged plugin.mjs through the standard Node.js installation. Approve only the expected commands. Start a new task and use **fuel-status**. Use **fuel-doctor** if handlers are missing or data is stale.
 
-The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. The manifest lists Chaosbrand Workshop as the developer. Desktop upload and installation were observed through 0.7.9. The 0.9.0 picker still needs a live check. [Switch sources safely](docs/settings.md#switching-installation-sources) before using another archive. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
+The package retains the preview identity for upgrade continuity. Do not register two marketplaces with the same ID. The manifest lists Chaosbrand Workshop as the developer. Independent Desktop qualification remains open for all four targets. See the [0.9.0 results](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/docs/validation-0.9.0.md). [Switch sources safely](docs/settings.md#switching-installation-sources) before using another archive. The [tested installation and removal guide](docs/distribution.md) explains the local catalog approach.
 
 ## Fuel Guard Settings
 
