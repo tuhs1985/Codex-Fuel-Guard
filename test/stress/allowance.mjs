@@ -12,7 +12,7 @@ import {observe,doctor,changeAllowance} from '../../src/plugin.mjs';
 import {Guard} from '../../src/core.mjs';
 import {daily,track,dailyWarning,localDay} from '../../src/allowance.mjs';
 
-process.env.TZ='UTC';
+if(process.env.TZ!=='UTC')process.env.TZ='UTC';
 const base=Date.parse('2026-12-13T12:00Z'),reset=base/1000+604800;
 const raw=(n,r=reset)=>({rateLimits:{limitId:'codex',planType:'prolite',
   primary:{usedPercent:100-n,windowDurationMins:10080,resetsAt:r}}});
