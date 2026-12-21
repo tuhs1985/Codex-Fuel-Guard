@@ -46,6 +46,7 @@ export function record(mode,row,expected,folder,consent=false){
 }
 export function binding(report,target,folder){
   requireValid(typeof target==='string'&&Object.hasOwn(targets,target));
+  requireValid(report.variant===undefined||report.variant==='picker');
   const {version,hashes}=report;
   requireValid(typeof version==='string'&&/^\d+\.\d+\.\d+$/.test(version));
   const picker=path.join(folder,'private-'+version,target,'fuel-guard-'+version+

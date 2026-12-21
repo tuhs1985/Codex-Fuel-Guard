@@ -27,7 +27,7 @@ export function fieldReady(field){
   const seen=new Set();
   let total=0,ok=0;
   for(const d of field.days){
-    if(typeof d?.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||seen.has(d.date)||
+    if(!d||typeof d.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||seen.has(d.date)||
       !Number.isFinite(Date.parse(d.date))||new Date(d.date).toISOString().slice(0,10)!==d.date||
       !Number.isSafeInteger(d.attempts)||d.attempts<=0||!Number.isSafeInteger(d.successes)||
       d.successes<0||d.successes>d.attempts)return false;
@@ -38,16 +38,42 @@ export function fieldReady(field){
   return total>=100&&Number.isSafeInteger(total*100)&&ok*100>=total*99;
 }
 
-export function gates(results,version,hashes,review,clean){
+export function gates(results,version,hashes,review,clean,selected,variant='picker'){
+  const names=Object.keys(targets);
+  if(selected!==undefined&&!names.includes(selected))throw Error('Unknown target');
+  if(variant!=='picker'&&!(variant==='catalog'&&selected==='windows-x64'))throw Error('Unknown variant');
   const development=results.functional===true;
   const alpha=development&&results.stress===true&&results.handoff===true&&results.mutations===true;
-  const beta=alpha&&results.packaging===true&&results.firstUse===true&&results.upgrade===true&&results.reset===true;
-  const missing=Object.keys(targets).filter(target=>{
-    const row=review?.targets?.[target];
-    return !row||row.kind!=='native-desktop'||row.independent!==true||row.reviewed!==true||
-      !/^[a-f0-9]{64}$/.test(hashes[target]??'')||row.sha256!==hashes[target]||
-      !fieldReady(row.field)||!checks.every(key=>row[key]==='pass');
-  });
-  const rc=beta&&clean===true&&review?.version===version&&!missing.length;
-  return {development,alpha,beta,rc,stable:rc&&review.openCritical===0,missing};
+  const matrix={};
+  for(const target of names){
+    const row=review?.targets?.[target],sha256=hashes[target];
+    const present=typeof sha256==='string'&&/^[a-f0-9]{64}$/.test(sha256);
+    const bound=present&&review?.version===version&&row?.target===target&&row.variant===variant&&row.sha256===sha256;
+    const blockers=[];
+    if(!present)blockers.push('missing-artifact');
+    if(!alpha)blockers.push('shared-tests');
+    const local=results.perTarget?.[target];
+    if(local?.packaging!==true)blockers.push('package');
+    if(!['firstUse','upgrade','reset','rollback','launcher'].every(k=>
+      local?.[k]===true||(local?.[k]===undefined&&bound&&row?.fixtures?.[k]==='pass')))
+      blockers.push('target-fixtures');
+    if(review?.openCritical>0||row?.openCritical>0)blockers.push('critical');
+    const beta=!blockers.length;
+    if(!clean)blockers.push('dirty');
+    if(!bound)blockers.push('artifact-review');
+    if(!bound||row.ci!=='pass')blockers.push('ci');
+    if(!bound||review.openCritical!==0||row.openCritical!==0)blockers.push('critical-review');
+    if(!bound||row.kind!=='native-desktop'||row.independent!==true||row.reviewed!==true||
+      row.selfApproved!==false||!checks.every(k=>row[k]==='pass'))blockers.push('desktop');
+    if(!bound||!fieldReady(row.field))blockers.push('field');
+    const rc=!blockers.length;
+    if(!bound||row.maintainerApproved!==true||row.supportReviewed!==true)blockers.push('signoff');
+    const stable=!blockers.length;
+    matrix[target]={version,target,variant,sha256:sha256??null,beta,rc,stable,blockers,
+      level:stable?'stable':rc?'rc':beta?'beta':present?'experimental':'unavailable'};
+  }
+  const scope=selected?[selected]:names;
+  const all=k=>scope.every(t=>matrix[t][k]);
+  return {development,alpha,beta:all('beta'),rc:all('rc'),stable:all('stable'),
+    missing:scope.filter(t=>!matrix[t].rc),matrix};
 }
