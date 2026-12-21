@@ -9,7 +9,9 @@ const calendars=new Map();
 export function localZone(){
   if(!cachedZone||envZone!==process.env.TZ){
     envZone=process.env.TZ;
-    cachedZone=new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const formatter=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'});
+    cachedZone=formatter.resolvedOptions().timeZone;
+    calendars.set(cachedZone,formatter);
   }
   return cachedZone;
 }

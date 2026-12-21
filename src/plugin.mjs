@@ -186,6 +186,7 @@ async function acquire(db,end){
       // instead of synchronously sleeping each writer on the OS timer tick.
       // Bound polling during a long refresh. Avoid a busy loop when many
       // writers hit the tail together on CPU-constrained hosts.
+      if(!attempt)localDay(Date.now()); // Compile the calendar while waiting for the writer.
       const left=remaining(end);
       if(left<=1)break;
       // Windows timers can round up to a full tick per handoff. Yield
@@ -202,10 +203,10 @@ async function acquire(db,end){
 
 // Migrate the original embedded map in the writer transaction. Only load
 // and rewrite the current recipient on subsequent hooks.
-function sessionStore(db,state,id){
+function sessionStore(db,state,id,migrate=false){
   db.exec('CREATE TABLE IF NOT EXISTS recipients(id TEXT PRIMARY KEY, seen INTEGER, body TEXT)');
   const put=db.prepare('INSERT OR REPLACE INTO recipients VALUES(?,?,?)');
-  if(Object.keys(state.sessions).length){
+  if(migrate||Object.keys(state.sessions).length){
     db.exec(`INSERT OR REPLACE INTO recipients(id,seen,body)
       SELECT key,json_extract(value,'$.lastSeen'),value
       FROM json_each((SELECT body FROM cache WHERE id=1),'$.state.sessions')`);
@@ -279,13 +280,16 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     phase='identity';
     identity=hookIdentity(event);
     const {id,sessionId}=identity;
-    localDay(now()); // Warm up ICU before taking the shared writer lock.
     phase='storage';
     fs.mkdirSync(dir,{recursive:true});
     db=new DatabaseSync(database(dir));
     await acquire(db,deliver&&budget>=1000?end-45:end);
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
-    const saved=db.prepare('SELECT body FROM cache WHERE id=1').get();
+    // Do not deserialize thousands of obsolete recipients just to discard
+    // them. SQLite migrates the original map below under this same lock.
+    const saved=db.prepare(`SELECT json_replace(body,'$.state.sessions',json('{}')) AS body,
+      EXISTS(SELECT 1 FROM json_each(cache.body,'$.state.sessions')) AS migrate
+      FROM cache WHERE id=1`).get();
     let record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
     let guard=new Guard(record.state,settings(record.day));
@@ -315,7 +319,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         attemptedRead=true;
         return read(signal,clock);
       },end,timing);
-      try{saveRecipient=sessionStore(db,guard.state,id);}
+      try{localDay(t);saveRecipient=sessionStore(db,guard.state,id,saved?.migrate);}
       catch(error){await pendingRead.catch(()=>{});throw error;}
       try{
         const raw=await pendingRead;
@@ -358,7 +362,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         try{pruneReceipts(dir,t,performance.now()+25);}catch{/* Best effort only. */}
       }
     }
-    saveRecipient??=sessionStore(db,guard.state,id);
+    saveRecipient??=sessionStore(db,guard.state,id,saved?.migrate);
     let state=guard.state;
     const recipient=fingerprint(id);
     const name=event.hook_event_name;
