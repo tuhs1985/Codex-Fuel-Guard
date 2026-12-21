@@ -1,3 +1,4 @@
+import {failures} from './failures.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,10 @@ import {version} from 'node:process';
 
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const {values:opts}=parseArgs({options:{portable:{type:'boolean'},package:{type:'boolean'},
-  require:{type:'string'},evidence:{type:'string'}}});
+  target:{type:'string'},variant:{type:'string',default:'picker'},require:{type:'string'},evidence:{type:'string'}}});
+if(opts.target!==undefined&&!Object.hasOwn(targets,opts.target))throw Error('Unknown target');
+if(opts.variant!=='picker'&&!(opts.variant==='catalog'&&opts.target==='windows-x64'))throw Error('Unsupported variant');
+const selected=opts.target?[opts.target]:Object.keys(targets);
 const windows=process.platform==='win32';
 const full=windows&&!opts.portable;
 const required=opts.require??(full?'beta':'alpha');
@@ -29,7 +33,8 @@ const report={version:JSON.parse(fs.readFileSync('package.json')).version,commit
   started:new Date().toISOString(),required,steps:{},hashes:{},status:'incomplete'};
 const save=()=>fs.writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
 save();
-const results={};
+const results={perTarget:{}};
+report.selected=opts.target??null;report.variant=opts.variant;
 function step(name,args,inspect=()=>({valid:true})){
   const start=Date.now();
   const p=spawnSync(process.execPath,args,{encoding:'utf8',timeout:600000,windowsHide:true,maxBuffer:16*1024*1024});
@@ -39,49 +44,73 @@ function step(name,args,inspect=()=>({valid:true})){
   try{info=inspect(stdout);}catch{info={valid:false};}
   results[name]=p.status===0&&!p.error&&info.valid===true;
   report.steps[name]={ok:results[name],ms:Date.now()-start,exit:p.status,error:p.error?.code,...info};
+  if(!results[name]){
+    report.steps[name].failures=failures(stdout);
+    console.log('Failure details',JSON.stringify(report.steps[name].failures));
+  }
   console.log(name,report.steps[name]);
   save();
 }
-const testArgs=['--test','--test-reporter=tap','--test-concurrency=2'];
+const testArgs=['--test','--test-reporter=tap','--test-concurrency=1'];
 const complete=t=>({valid:/^# pass [1-9]\d*$/m.test(t)&&/^# skipped 0$/m.test(t)&&/^# todo 0$/m.test(t),
   pass:Number(t.match(/^# pass (\d+)/m)?.[1])});
 step('functional',[...testArgs,'test/*.test.mjs'],t=>functional(t,incidents,process.platform));
-step('stress',[...testArgs,'test/stress/*.mjs'],complete);
+// Keep the 48-process workload isolated from the fault suite. Preserve all deadlines.
+step('stress',['--test','--test-reporter=tap','--test-concurrency=1','test/stress/*.mjs'],t=>{
+  const burst=t.match(/^# burst-ms (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/m);
+  const fields=['p50Ms','p95Ms','maxMs','workerMaxMs','errors','deliveredOnce','refreshMaxMs','quotaTimeouts','lockTimeouts','beforeReadMs'];
+  return {...complete(t),burst:burst&&Object.fromEntries(fields.map((k,i)=>[k,Number(burst[i+1])]))};
+});
 step('handoff',['scripts/stress-handoff.mjs']);
 step('mutations',['scripts/mutations.mjs'],t=>{
   const match=t.match(/Mutations detected (\d+)\/(\d+)/);
   return {valid:!!match&&Number(match[1])>=11&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
-  step('packaging',['scripts/package-all.mjs'],()=>{
-    for(const target of Object.keys(targets)){
+  for(const target of selected){
+    const key='pack-'+target;
+    step(key,['scripts/package.mjs','--advisories','--target='+target],()=>{
       const dir='dist/private-'+report.version+'/'+target;
       const files=fs.readdirSync(dir).filter(f=>f.endsWith('-picker.zip'));
       if(files.length!==1)return {valid:false};
-      const file=path.join(dir,files[0]);
+      const file=opts.variant==='catalog'?'dist/fuel-guard-'+report.version+'-windows.zip':path.join(dir,files[0]);
       const hash=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
       if(hash!==fs.readFileSync(file+'.sha256','utf8').trim().split(/\s+/)[0])return {valid:false};
       report.hashes[target]=hash;
-    }
-    return {valid:true};
-  });
+      return {valid:true};
+    });
+    results.perTarget[target]={packaging:results[key]};
+  }
 }
-if(full){
+if(full&&selected.includes('windows-x64')){
   step('upgrade',['scripts/probe-device-upgrade.mjs']);
   step('reset',['scripts/probe-early-reset.mjs']);
-  if(results.packaging)step('firstUse',[...testArgs,'scripts/first-use.mjs'],complete);
+  const win=results.perTarget['windows-x64'];
+  if(win.packaging)step('firstUse',[...testArgs,'scripts/first-use.mjs'],complete);
+  Object.assign(win,{firstUse:results.firstUse,launcher:results.firstUse,rollback:results.firstUse,
+    upgrade:results.upgrade,reset:results.reset});
 }
 const template={version:report.version,openCritical:null,targets:{}};
 for(const [target,sha256] of Object.entries(report.hashes)){
-  template.targets[target]={sha256,
+  template.targets[target]={sha256,target,variant:opts.variant,ci:'untested',selfApproved:null,
+    openCritical:null,maintainerApproved:false,supportReviewed:false,
+    fixtures:{launcher:'untested',firstUse:'untested',upgrade:'untested',reset:'untested',rollback:'untested'},
     field:{source:'unverified',reviewed:false,consecutiveFailures:null,missedRefreshWrites:null,days:[]},
     kind:'unverified',independent:false,reviewed:false,
     ...Object.fromEntries(checks.map(k=>[k,'untested']))};
 }
 fs.writeFileSync(out+'/evidence-template.json',JSON.stringify(template,null,2)+'\n');
 const review=opts.evidence?JSON.parse(fs.readFileSync(opts.evidence)):null;
-report.gates=gates(results,report.version,report.hashes,review,report.clean);
+report.gates=gates(results,report.version,report.hashes,review,report.clean,opts.target,opts.variant);
 report.status=report.gates[required]&&Object.values(results).every(Boolean)?'passed':'blocked';
+if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY){
+  const lines=['### Fuel Guard qualification','', '| Suite | Result | Fixture locations |','|---|---|---|'];
+  for(const [name,step] of Object.entries(report.steps)){
+    const locations=step.failures?.flatMap(x=>x.locations).join(', ')||'—';
+    lines.push('| '+name+' | '+(step.ok?'Pass':'Fail')+' | '+locations+' |');
+  }
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+}
 report.finished=new Date().toISOString();
 save();
 console.log(report.gates,required,report.status,out+'/report.json');

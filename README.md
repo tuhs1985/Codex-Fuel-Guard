@@ -1,4 +1,4 @@
-# Fuel Guard 0.9.0 · Cross-platform beta
+# Fuel Guard 0.9.1 · Development build
 
 ![Fuel Guard](assets/icon.png)
 
@@ -6,7 +6,7 @@ Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in
 
 **[Download the 0.9.0 prerelease](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.9.0-beta)** · [MIT license](LICENSE) · [Roadmap through 1.0.0](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/openspec/changes/qualify-platforms-through-1-0-0/tasks.md)
 
-The default branch tracks plugin development. Use the tagged downloads and matching checksums for testing. The [0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains available separately. The original daemon is archived.
+The 0.9.1 source is under qualification. Package names below refer to the published 0.9.0 prerelease. The default branch tracks plugin development. Use the tagged downloads and matching checksums for testing. The [0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains available separately. The original daemon is archived.
 
 ## Local reliability in 0.9.0
 
@@ -51,7 +51,7 @@ Use a disposable profile and external Node 24 with SQLite. Runtime bundles are p
 
 Check [platform prerequisites](docs/compatibility.md). Match OS and Node architecture. Verify the supplied checksum. Where available, upload the picker, install and review its three hooks. Open a fresh chat and ask “Run Fuel Doctor with hook diagnostics and report the version and each handler's activity. Leave my settings unchanged.” Report missing client features without relaxing OS protections.
 
-Daily history stays local. Keep daily guidance off on secondary devices until usage is reconciled. Build all pickers on Windows with `node scripts/package-all.mjs`. Each folder in `dist/private-0.9.0` contains one picker, its checksum, instructions, a blank evidence form and a private handoff guide. Only the picker is a plugin archive. Preserve previous kits separately before rebuilding changed packages.
+Daily history stays local. Keep daily guidance off on secondary devices until usage is reconciled. To reproduce the published files check out v0.9.0-beta first. Build all pickers on Windows with `node scripts/package-all.mjs`. Each folder in `dist/private-0.9.0` contains one picker, its checksum, instructions, a blank evidence form and a private handoff guide. Only the picker is a plugin archive. Preserve previous kits separately before rebuilding changed packages.
 
 ## Optional device handoff
 

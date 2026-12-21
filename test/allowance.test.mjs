@@ -223,3 +223,20 @@ test('opt-in delivery rolls back a failed write and emits daily and Pro advice t
   assert.match(emitted[0].hookSpecificOutput.additionalContext,/Weekly.*Pace.*\n.*authorization/);
   assert.equal(report().mode,'advisories');
 });
+
+test('local fast calendar matches ICU across explicit, system, alias and foreign zones',async()=>{
+  const {localZone,localDay}=await import('../src/allowance.mjs');
+  const old=process.env.TZ;
+  try{
+    for(const zone of [undefined,'UTC','America/New_York','America/Los_Angeles','US/Eastern','Asia/Kathmandu','Pacific/Auckland','Australia/Lord_Howe']){
+      if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone;
+      const active=new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      assert.equal(localZone(),active);
+      for(const timeZone of [active,'Europe/Berlin','UTC']){
+        const fmt=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+        for(let t=Date.UTC(2026,0,1);t<Date.UTC(2027,0,1);t+=13*3600000)
+          assert.equal(localDay(t,timeZone),fmt.format(t));
+      }
+    }
+  }finally{if(old===undefined)delete process.env.TZ;else process.env.TZ=old;}
+});

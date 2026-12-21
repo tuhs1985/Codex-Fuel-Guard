@@ -1,8 +1,17 @@
-import {recordMetric,reliability,setDiagnostics,startTiming} from './reliability.mjs';
+import {version as metricsVersion,recordMetric,reliability,setDiagnostics,startTiming} from './reliability.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+// Node resolves parent aliases (including macOS /var) before loading ESM.
+// Keep the original entry for profile binding and reject linked entry files.
+function isMain(entry){
+  if(!entry)return false;
+  if(import.meta.url===pathToFileURL(entry).href)return true;
+  try{
+    return import.meta.url===pathToFileURL(path.join(fs.realpathSync(path.dirname(entry)),path.basename(entry))).href;
+  }catch{return false;}
+}
 // Load SQLite lazily enough to explain unsupported runtimes before opening any data.
 let DatabaseSync;
 try{
@@ -11,7 +20,7 @@ try{
   if(typeof DatabaseSync!=='function')throw Error('SQLite unavailable');
 }catch{
   const message='Fuel Guard requires Node.js 24 with built-in SQLite. Install standard Node.js 24, check NODE_OPTIONS for --no-experimental-sqlite and restart Codex.';
-  if(!process.argv[1]||import.meta.url!==pathToFileURL(process.argv[1]).href)throw Error(message);
+  if(!isMain(process.argv[1]))throw Error(message);
   console.error(message);
   process.exit(1);
 }
@@ -122,7 +131,7 @@ export async function snapshot(signal,timing){
   let start=performance.now();
   function stage(name){
     if(!timing)return;
-    if(timing.stage)timing[timing.stage]=performance.now()-start;
+    if(timing.until&&timing.stage)timing[timing.stage]=performance.now()-start;
     start=performance.now();
     if(name)timing.stage=name;
   }
@@ -154,40 +163,82 @@ async function refresh(read,end,timing){
   }finally{clearTimeout(timer);}
 }
 
-// Avoid a full Windows timer tick at each writer handoff. Yield between
-// retries so in-process readers and the quota deadline can still run.
-async function acquire(db,end){
-  db.exec('PRAGMA busy_timeout=0');
-  let wal=false;
-  while(remaining(end)>0){
-    try{
-      // Readers can retain an old snapshot while the hook commits its
-      // acknowledgement. Retry initial conversion before emitting anything.
-      if(!wal){
-        const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
-        if(mode!=='wal')throw Error('Local WAL storage required');
-        wal=true;
-      }
-      db.exec('BEGIN IMMEDIATE');
-      return;
-    }
-    catch(e){
-      if(e.errcode!==5)throw e;
-      // Let other callbacks run while SQLite is busy. Stagger contenders
-      // instead of synchronously sleeping each writer on the OS timer tick.
-      if(remaining(end)>180)await new Promise(resolve=>setTimeout(resolve,2+process.pid%5));
-      else await new Promise(resolve=>setImmediate(resolve));
-    }
+// Windows can round every timer to the same ~16 ms tick. Listen only while
+// contended, and watch the directory so SQLite can replace the WAL freely.
+// A notification is a retry hint, never evidence of lock ownership.
+function writerWake(dir){
+  let watcher,wake,enabled=process.platform==='win32';
+  function close(){
+    watcher?.close();
+    watcher=undefined;
   }
+  function listen(){
+    try{
+      const current=fs.watch(dir,{persistent:false},(_,name)=>{
+        if(name!=='shadow.sqlite-wal'||current!==watcher)return;
+        close();
+        wake?.();
+      });
+      watcher=current;
+      current.on('error',()=>{
+        if(current===watcher){enabled=false;close();}
+      });
+    }catch{enabled=false;} // Directory monitoring can be denied or unsupported.
+  }
+  function wait(ms,attempt){
+    // One wake per subscription. Stagger rearming so a flurry of WAL writes
+    // doesn't wake every losing contender on every page of the next commit.
+    // Skip the often-aligned low two bits of Windows process IDs.
+    if(enabled&&!watcher&&(attempt===1||((process.pid>>>2)+attempt)%4===0))listen();
+    return new Promise(resolve=>{
+      const timer=setTimeout(done,ms);
+      function done(){
+        wake=undefined;
+        clearTimeout(timer);
+        resolve();
+      }
+      wake=done;
+    });
+  }
+  return {wait,close};
+}
+
+async function acquire(db,end,dir){
+  db.exec('PRAGMA busy_timeout=0');
+  let wal=false,attempt=0,retry;
+  try{
+    while(remaining(end)>0){
+      try{
+        // A reader may retain an old snapshot. Retry initial WAL conversion
+        // before emitting anything.
+        if(!wal){
+          const mode=db.prepare('PRAGMA journal_mode=WAL').get().journal_mode;
+          if(mode!=='wal')throw Error('Local WAL storage required');
+          wal=true;
+        }
+        db.exec('BEGIN IMMEDIATE');
+        return;
+      }catch(e){
+        // Include extended BUSY codes during concurrent WAL recovery.
+        if((e.errcode&255)!==5)throw e;
+        if(!attempt&&process.platform!=='win32')localDay(Date.now());
+        const left=remaining(end);
+        if(left<=1)break;
+        retry??=writerWake(dir);
+        const backoff=Math.min(++attempt*2,left>850?48:5,left);
+        await retry.wait(1+(process.pid+attempt*7)%backoff,attempt);
+      }
+    }
+  }finally{retry?.close();}
   throw Error('lock-timeout');
 }
 
 // Migrate the original embedded map in the writer transaction. Only load
 // and rewrite the current recipient on subsequent hooks.
-function sessionStore(db,state,id){
+function sessionStore(db,state,id,migrate=false){
   db.exec('CREATE TABLE IF NOT EXISTS recipients(id TEXT PRIMARY KEY, seen INTEGER, body TEXT)');
   const put=db.prepare('INSERT OR REPLACE INTO recipients VALUES(?,?,?)');
-  if(Object.keys(state.sessions).length){
+  if(migrate||Object.keys(state.sessions).length){
     db.exec(`INSERT OR REPLACE INTO recipients(id,seen,body)
       SELECT key,json_extract(value,'$.lastSeen'),value
       FROM json_each((SELECT body FROM cache WHERE id=1),'$.state.sessions')`);
@@ -261,13 +312,21 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     phase='identity';
     identity=hookIdentity(event);
     const {id,sessionId}=identity;
-    localDay(now()); // Warm up ICU before taking the shared writer lock.
+    // Windows cold bursts serialize ICU startup if the first attempt
+    // takes the writer immediately. Warm up before contention there.
+    if(process.platform==='win32')localDay(now());
     phase='storage';
     fs.mkdirSync(dir,{recursive:true});
     db=new DatabaseSync(database(dir));
-    await acquire(db,deliver&&budget>=1000?end-45:end);
+    await acquire(db,deliver&&budget>=1000?end-45:end,dir);
     db.exec('CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY, body TEXT)');
-    const saved=db.prepare('SELECT body FROM cache WHERE id=1').get();
+    // Do not deserialize thousands of obsolete recipients just to discard
+    // them. SQLite migrates the original map below under this same lock.
+    const saved=db.prepare(`SELECT CASE WHEN migrate THEN json_replace(body,'$.state.sessions',json('{}'))
+      ELSE body END AS body,migrate FROM (
+        SELECT body,EXISTS(SELECT 1 FROM json_each(cache.body,'$.state.sessions')) AS migrate
+        FROM cache WHERE id=1
+      )`).get();
     let record=saved?JSON.parse(saved.body):{history:[],counts:{}};
     restoreDay(dir,record);
     let guard=new Guard(record.state,settings(record.day));
@@ -278,7 +337,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       guard.state.windows['codex:10080']={key:'codex:10080',bucket:'codex',minutes:10080,
         accountAnchor:anchorDay.account,resetsAt:anchorDay.reset,remaining:anchorDay.low,seenAt:anchorDay.seen,available:false,fired:[],recovery:{}};
     }
-    let saveRecipient=sessionStore(db,guard.state,id);
+    let saveRecipient;
     const t=now();
     const expired=Object.values(guard.state.windows).some(w=>w.available&&w.resetsAt&&
       record.at<w.resetsAt*1000&&t>=w.resetsAt*1000);
@@ -287,14 +346,20 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     const cached=!authority&&!expired&&!!record.at&&t>=record.at&&t-record.at<15000&&
       localDay(t)===localDay(record.at)&&!!record.plan;
     if(!cached){
-      const timing=startTiming(dir,t);
+      const timing=startTiming(dir,t)??{};
       let attemptedRead=false;
       const refreshStart=performance.now();
+      // Begin the bounded read before migrating a legacy recipient map.
+      // Use its I/O wait for the migration, still under the same writer
+      // lock. A storage failure must roll back, never become a read error.
+      const pendingRead=refresh((signal,clock)=>{
+        attemptedRead=true;
+        return read(signal,clock);
+      },end,timing);
+      try{localDay(t);saveRecipient=sessionStore(db,guard.state,id,saved?.migrate);}
+      catch(error){await pendingRead.catch(()=>{});throw error;}
       try{
-        const raw=await refresh((signal,clock)=>{
-          attemptedRead=true;
-          return read(signal,clock);
-        },end,timing);
+        const raw=await pendingRead;
         const observed=now();
         if(observed<=guard.state.lastSample)throw Error('clock-regression');
         guard.update(raw,observed);
@@ -318,8 +383,15 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
       record.plan??={type:'unknown',family:'unknown',weeklyOnly:false};
       const reason=record.failed?record.readerError:
         !covered(record,guard.state,record.at)?'coverage':null;
-      record.metricsMissed=(record.metricsMissed??0)+(recordMetric(dir,record.at,
-        attemptedRead?{reason,elapsedMs,timing}:{reason:'budget-exhausted'})?0:1);
+      if(!recordMetric(dir,record.at,attemptedRead?{reason,elapsedMs,timing}:{reason:'budget-exhausted'})){
+        record.metricsMissed=(record.metricsMissed??0)+1;
+        const date=localDay(record.at);
+        const rows=record.missedByBuild??=[];
+        const row=rows.find(x=>x.version===metricsVersion&&x.date===date);
+        if(row)row.count++;
+        else rows.push({version:metricsVersion,date,count:1});
+        record.missedByBuild=rows.slice(-90);
+      }
       db.prepare('DELETE FROM recipients WHERE seen < ?').run(t-30*86400000);
       guard.prune(t);
       if(record.receiptSweep!==localDay(t)&&remaining(end)>100){
@@ -327,6 +399,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         try{pruneReceipts(dir,t,performance.now()+25);}catch{/* Best effort only. */}
       }
     }
+    saveRecipient??=sessionStore(db,guard.state,id,saved?.migrate);
     let state=guard.state;
     const recipient=fingerprint(id);
     const name=event.hook_event_name;
@@ -357,13 +430,13 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
         session.pendingReceiptBackup=true;
         saveRecipient();
         record.state=state;
-        if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)));
+        if(record.day)checkpointDay(dir,record,row=>put.run(JSON.stringify(row)),{end});
         else put.run(JSON.stringify(record));
         db.exec('COMMIT');
 
         // Another hook may have advanced the account, policy or recipient
         // between transactions. Recompute advice under the new writer lock.
-        await acquire(db,end);
+        await acquire(db,end,dir);
         record=JSON.parse(db.prepare('SELECT body FROM cache WHERE id=1').get().body);
         restoreDay(dir,record);
         guard=new Guard(record.state,settings(record.day));
@@ -463,7 +536,7 @@ export async function observe(event,{dir=process.env.PLUGIN_DATA,read=snapshot,
     }
     const prior=record.recoveryDigest;
     // Include the successful daily receipt in the newly written recovery copy.
-    checkpointDay(dir,record,undefined,{flushReceipt});
+    checkpointDay(dir,record,undefined,{flushReceipt,end});
     if(prior!==record.recoveryDigest)put.run(JSON.stringify({...record,state}));
     db.exec('COMMIT');
     if(storageDown)try{fs.unlinkSync(marker);}catch{}
@@ -573,8 +646,8 @@ function checkEmptyStorage(dir,result,probe){
 export function doctor(dir,now=Date.now(),id=process.env.CODEX_THREAD_ID,options={}){
   const report=accountReport(dir,now,id,options);
   if(dir&&path.isAbsolute(dir)){
-    report.reliability={...reliability(dir,now,options.details),missedRefreshWrites:report.metricsMissed??0};
-    delete report.metricsMissed;
+    report.reliability={...reliability(dir,now,options.details),missedRefreshWrites:report.metricsMissed??0,missedByBuild:report.missedByBuild??[]};
+    delete report.metricsMissed;delete report.missedByBuild;
   }
   return report;
 }
@@ -663,14 +736,14 @@ function readReport(dir,now,id,{probe=false,proposal}={}){
       ['unknown','unconfigured','uninitialized'].includes(allowance.status)||(record.day&&!record.recoveryDigest)?'degraded':
       !last||result.lastFailure?.at>last.at?'degraded':
       coverage.weekly==='fresh'&&['fresh','not-applicable'].includes(coverage.fiveHour)?'healthy':'degraded';
-    return {...result,metricsMissed:record.metricsMissed,reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
+    return {...result,metricsMissed:record.metricsMissed,missedByBuild:record.missedByBuild?.filter(x=>x.date>=new Date(Date.parse(localDay(now))-29*86400000).toISOString().slice(0,10)),reason:record.readerError,settings:settings(record.day),mode:last?.mode??'unknown',health,plan,daily:allowance,coverage,last,counts,history,sample:state.lastSample,
       windows:failed?[]:windows.map(({minutes,remaining,bucket,resetsAt})=>({minutes,remaining,bucket,resetsAt})),
       credits:failed?[]:credits.map(({balance,bucket})=>({balance,bucket}))};
   }catch(e){return {...result,health:'storage-unavailable',reason:storageReason(e)};}
   finally{db?.close();}
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+if(isMain(process.argv[1])){
   let active;
   const byProfile=process.argv[3]==='--profile';
   if(byProfile||process.argv.includes('--hooks')){
