@@ -137,7 +137,12 @@ test('missing and relative hook roots never execute a project entry',t=>{
     const result=spawnSync(exe,args,{cwd:root,env:{...env,PLUGIN_ROOT:value},encoding:'utf8',timeout:5000,windowsHide:true});
     assert.ifError(result.error);
     if(value===dir){
-      assert.equal(result.status,0,result.stderr);
+      if(result.status!==0){
+        const reasons=[/Absolute Fuel Guard/,/requires standard Windows Node/,/cannot find/i,/access is denied/i,
+          /ParserError/i,/bad option/i,/not recognized/i,/cannot be loaded/i,/invalid/i,/not found/i,/ERR_MODULE/];
+        const reason=reasons.findIndex(pattern=>pattern.test(result.stderr));
+        throw Error('FG_LAUNCH_'+(reason<0?'UNKNOWN':reason)+' '+result.stderr);
+      }
       assert.equal(result.stdout.trim(),'fixture');
     }else{
       assert.notEqual(result.status,0);
