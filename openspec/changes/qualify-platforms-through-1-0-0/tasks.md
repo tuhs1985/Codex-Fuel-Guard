@@ -17,6 +17,8 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 - [ ] 2.2 Simplify profile-relative configuration. Verify preview, cancellation, consent, readback, denied storage and prompt counts in two disposable projects.
 - [ ] 2.3 Rehearse upgrades from 0.9.0 and 0.9.1, interrupted activation, rollback after usage and uninstall. Compare settings, grants, ledger, recovery and unrelated plugins.
 - [ ] 2.4 Update picker guides and run platform fixture and regression suites. Record simulated and actual Desktop observations separately.
+- [x] 2.5 Integrate the universal picker, reject relative launcher roots, bind hook diagnostics to the installed command and source, and exercise Windows rollback from the universal build to both previous pickers.
+- [ ] 2.6 Collect independent Desktop results for the universal digest separately for each target.
 
 ## 3. 0.9.3 — Same-account reconciliation
 

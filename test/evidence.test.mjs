@@ -58,3 +58,17 @@ test('binding verifies actual picker bytes against report and sidecar',t=>{
   fs.writeFileSync(zip,'tamper');
   assert.throws(()=>binding(report,row.target,root));
 });
+
+test('one universal digest binds separate platform records without borrowing native archives',t=>{
+  const root=lab(t),folder=path.join(root,'private-0.8.9','universal');
+  fs.mkdirSync(folder,{recursive:true});
+  const zip=path.join(folder,'fuel-guard-0.8.9-universal-picker.zip');
+  fs.writeFileSync(zip,'shared');
+  const sha256=createHash('sha256').update('shared').digest('hex');
+  fs.writeFileSync(zip+'.sha256',sha256);
+  const report={version:row.version,variant:'universal',hashes:{'linux-x64':sha256,'windows-x64':sha256}};
+  for(const target of Object.keys(report.hashes))
+    assert.deepEqual(binding(report,target,root),{version:row.version,target,sha256});
+  assert.throws(()=>binding(report,'macos-arm64',root));
+  assert.throws(()=>binding({...report,variant:'picker'},'linux-x64',root));
+});

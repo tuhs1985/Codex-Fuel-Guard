@@ -41,7 +41,7 @@ export function fieldReady(field){
 export function gates(results,version,hashes,review,clean,selected,variant='picker'){
   const names=Object.keys(targets);
   if(selected!==undefined&&!names.includes(selected))throw Error('Unknown target');
-  if(variant!=='picker'&&!(variant==='catalog'&&selected==='windows-x64'))throw Error('Unknown variant');
+  if(!['picker','universal'].includes(variant)&&!(variant==='catalog'&&selected==='windows-x64'))throw Error('Unknown variant');
   const development=results.functional===true;
   const alpha=development&&results.stress===true&&results.handoff===true&&results.mutations===true;
   const matrix={};

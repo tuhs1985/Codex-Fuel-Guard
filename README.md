@@ -1,12 +1,12 @@
-# Fuel Guard 0.9.1 · Development build
+# Fuel Guard 0.9.2 · Development build
 
 ![Fuel Guard](assets/icon.png)
 
 Fuel Guard adds quota warnings to ongoing Codex tasks. It observes the signed-in account at session start, prompt submission and tool completion. A tool-free stretch can pass a threshold before there is an opportunity to warn. No daemon, monitoring inference or separate API key is required.
 
-**[Download the 0.9.0 prerelease](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.9.0-beta)** · [MIT license](LICENSE) · [Roadmap through 1.0.0](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/openspec/changes/qualify-platforms-through-1-0-0/tasks.md)
+**[Download the 0.9.1 prerelease](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.9.1-beta)** · [MIT license](LICENSE) · [Roadmap through 1.0.0](https://github.com/tuhs1985/Codex-Fuel-Guard/blob/master/openspec/changes/qualify-platforms-through-1-0-0/tasks.md)
 
-The 0.9.1 source is under qualification. Package names below refer to the published 0.9.0 prerelease. The default branch tracks plugin development. Use the tagged downloads and matching checksums for testing. The [0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains available separately. The original daemon is archived.
+The 0.9.2 candidate adds one experimental picker for Windows x64, Apple Silicon and Linux x64/ARM64. Build `dist/fuel-guard-0.9.2-universal-picker.zip` with `npm run package:universal` on Windows. The plain 0.9.1 picker is Windows-only. See [qualification](docs/qualification.md) for platform evidence requirements. The historical installation examples below use 0.9.0. The default branch tracks plugin development. Use the tagged downloads and matching checksums for testing. The [0.3.3 release](https://github.com/tuhs1985/Codex-Fuel-Guard/releases/tag/v0.3.3) remains available separately. The original daemon is archived.
 
 ## Local reliability in 0.9.0
 
@@ -98,7 +98,7 @@ See [settings and migration](docs/settings.md), [diagnostics](docs/diagnostics.m
 
 ## Source checkout
 
-Run `node --test test/*.test.mjs test/stress/*.mjs`, `node scripts/stress-handoff.mjs` and `node scripts/package-all.mjs` on Windows. Test the resulting archive with `node scripts/probe-plugin.mjs --advisories --package dist/fuel-guard-0.9.0-windows.zip`. Disposable profiles use synthetic data. The Windows ZIP includes the local catalog and documentation. The picker ZIP contains a single plugin.
+Run `node --test test/*.test.mjs test/stress/*.mjs`, `node scripts/stress-handoff.mjs` and `node scripts/package-all.mjs` on Windows. Test the resulting archive with `node scripts/probe-plugin.mjs --advisories --package dist/fuel-guard-0.9.2-windows.zip`. Disposable profiles use synthetic data. The Windows ZIP includes the local catalog and documentation. The picker ZIP contains a single plugin.
 
 ## First launch checklist
 

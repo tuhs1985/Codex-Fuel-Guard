@@ -20,6 +20,13 @@ function fixture(t,name){
   return {archive,repo,file,digest,build:()=>buildKit(repo,name,version,archive)};
 }
 
+test('universal kit names one artifact and describes both launchers',t=>{
+  const {build,file,digest}=fixture(t,'universal');
+  assert.equal(file,'fuel-guard-0.8.0-universal-picker.zip');
+  const text=fs.readFileSync(path.join(build(),'START-HERE.md'),'utf8');
+  for(const item of [digest,'PowerShell','/bin/sh','macOS','Linux','Windows'])assert.ok(text.includes(item));
+});
+
 for(const [name,target] of Object.entries(targets))test(name+' private kit is deterministic and excludes other artifacts',t=>{
   const {build,file,digest}=fixture(t,name),dir=build();
   assert.equal(build(),dir);

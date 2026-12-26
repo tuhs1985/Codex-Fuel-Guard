@@ -33,6 +33,11 @@ test('missing, simulated, stale, unreviewed or incomplete evidence blocks promot
   assert.throws(()=>scoped('unknown'));
   assert.throws(()=>scoped('linux-arm64','catalog'));
   assert.equal(scoped('windows-x64','catalog').rc,false);
+  assert.equal(scoped('windows-x64','universal').rc,false);
+  review.targets['windows-x64'].variant='universal';
+  assert.equal(scoped('windows-x64','universal').rc,true);
+  assert.equal(scoped('linux-x64','universal').rc,false);
+  review.targets['windows-x64'].variant='picker';
   const linux=review.targets['linux-x64'];
   for(const patch of [{target:'windows-x64'},{ci:null},{selfApproved:true},{openCritical:1},{variant:'catalog'}]){
     review.targets['linux-x64']={...linux,...patch};

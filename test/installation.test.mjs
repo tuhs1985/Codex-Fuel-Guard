@@ -39,8 +39,18 @@ test('installed entry uniquely binds to marketplace and profile',t=>{
 test('another trusted source cannot prove picker trust, and two enabled sources are flagged',t=>{
   const {install}=profile(t);
   const a=install('created-by-me-remote'),b=install('fuel-guard-lab');
-  const rows=p=>['sessionStart','userPromptSubmit','postToolUse'].map(eventName=>({
-    eventName,pluginId:p.id,command:'node "'+p.entry+'"',enabled:true,trustStatus:'trusted'}));
+  const rows=p=>{
+    const folder=path.dirname(p.entry),sourcePath=path.join(folder,'hooks','hooks.json');
+    fs.mkdirSync(path.dirname(sourcePath),{recursive:true});
+    const hooks={},command='node "$'+'{PLUGIN_ROOT}/plugin.mjs"';
+    const result=['SessionStart','UserPromptSubmit','PostToolUse'].map(key=>{
+      hooks[key]=[{hooks:[{type:'command',command}]}];
+      return {eventName:key[0].toLowerCase()+key.slice(1),pluginId:p.id,source:'plugin',sourcePath,
+        command:'node "'+p.entry.replaceAll('\\','/')+'"',enabled:true,trustStatus:'trusted'};
+    });
+    fs.writeFileSync(sourcePath,JSON.stringify({hooks}));
+    return result;
+  };
   assert.equal(classifyHooks(rows(b),a).status,'unverified');
   const both=classifyHooks([...rows(a),...rows(b)],a);
   assert.equal(both.status,'attention');

@@ -46,11 +46,12 @@ export function record(mode,row,expected,folder,consent=false){
 }
 export function binding(report,target,folder){
   requireValid(typeof target==='string'&&Object.hasOwn(targets,target));
-  requireValid(report.variant===undefined||report.variant==='picker');
+  requireValid(report.variant===undefined||['picker','universal'].includes(report.variant));
   const {version,hashes}=report;
   requireValid(typeof version==='string'&&/^\d+\.\d+\.\d+$/.test(version));
-  const picker=path.join(folder,'private-'+version,target,'fuel-guard-'+version+
-    (target==='windows-x64'?'':'-'+target)+'-picker.zip');
+  const artifact=report.variant==='universal'?'universal':target;
+  const picker=path.join(folder,'private-'+version,artifact,'fuel-guard-'+version+
+    (artifact==='windows-x64'?'':'-'+artifact)+'-picker.zip');
   const sha256=createHash('sha256').update(fs.readFileSync(picker)).digest('hex');
   requireValid(sha256===hashes[target]&&sha256===fs.readFileSync(picker+'.sha256','utf8').trim().split(/\s+/)[0]);
   return {target,version,sha256};

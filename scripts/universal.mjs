@@ -1,4 +1,4 @@
-// Lab-only target. Keep it out of the native release and qualification matrix.
+// One artifact shared by the four native qualification targets.
 import fs from 'node:fs';
 import path from 'node:path';
 import {targetFor} from './targets.mjs';
@@ -9,17 +9,17 @@ const pairs=[windows,mac,linux,arm].map(t=>t.os+'-'+t.arch);
 const supported=JSON.stringify(pairs);
 
 export const universal={
-  label:'Universal lab build for Windows x64, macOS arm64 and Linux x64/arm64',
+  label:'Universal build for Windows x64, macOS arm64 and Linux x64/arm64',
   commands(advisories){
     const flags=advisories?' --advisories':'';
     // Leave the root in the environment. Codex interpolates braced placeholders
     // into shell source before execution, even inside double quotes.
     return {
-      command:'/bin/sh "$PLUGIN_ROOT/launch.sh"'+flags,
+      command:'case "$PLUGIN_ROOT" in /*) ;; *) exit 1 ;; esac; exec /bin/sh "$PLUGIN_ROOT/launch.sh"'+flags,
       commandWindows:[
         '$ErrorActionPreference="Stop"',
         '$env:NODE_OPTIONS=$null','$env:NODE_PATH=$null',
-        'if (!$env:ProgramFiles -or !$env:PLUGIN_ROOT) { throw "Missing Fuel Guard runtime paths" }',
+        'if ($env:ProgramFiles -notmatch "^[A-Za-z]:[\\\\/]" -or $env:PLUGIN_ROOT -notmatch "^[A-Za-z]:[\\\\/]") { throw "Absolute Fuel Guard runtime paths required" }',
         '$node=Join-Path $env:ProgramFiles "nodejs\\node.exe"',
         'if (!(Test-Path -LiteralPath $node -PathType Leaf) -or (Get-Item -LiteralPath $node).VersionInfo.FileMajorPart -lt 24) { throw "Fuel Guard requires standard Windows Node.js 24" }',
         '& $node --disable-warning=ExperimentalWarning "$env:PLUGIN_ROOT/plugin.mjs"'+flags,

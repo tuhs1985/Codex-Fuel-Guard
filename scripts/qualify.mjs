@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {functional,gates,checks} from './gates.mjs';
+import {pickerName} from './beta-kit.mjs';
 import {targets} from './targets.mjs';
 import incidents from './incidents.json' with {type:'json'};
 import {version} from 'node:process';
@@ -14,7 +15,7 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const {values:opts}=parseArgs({options:{portable:{type:'boolean'},package:{type:'boolean'},
   target:{type:'string'},variant:{type:'string',default:'picker'},require:{type:'string'},evidence:{type:'string'}}});
 if(opts.target!==undefined&&!Object.hasOwn(targets,opts.target))throw Error('Unknown target');
-if(opts.variant!=='picker'&&!(opts.variant==='catalog'&&opts.target==='windows-x64'))throw Error('Unsupported variant');
+if(!['picker','universal'].includes(opts.variant)&&!(opts.variant==='catalog'&&opts.target==='windows-x64'))throw Error('Unsupported variant');
 const selected=opts.target?[opts.target]:Object.keys(targets);
 const windows=process.platform==='win32';
 const full=windows&&!opts.portable;
@@ -67,16 +68,21 @@ step('mutations',['scripts/mutations.mjs'],t=>{
   return {valid:!!match&&Number(match[1])>=11&&match[1]===match[2],score:match?.[0]};
 });
 if(full||opts.package){
-  for(const target of selected){
+  for(const target of [...selected,'universal']){
     const key='pack-'+target;
     step(key,['scripts/package.mjs','--advisories','--target='+target],()=>{
       const dir='dist/private-'+report.version+'/'+target;
       const files=fs.readdirSync(dir).filter(f=>f.endsWith('-picker.zip'));
-      if(files.length!==1)return {valid:false};
-      const file=opts.variant==='catalog'?'dist/fuel-guard-'+report.version+'-windows.zip':path.join(dir,files[0]);
+      if(files.length!==1||files[0]!==pickerName(report.version,target))return {valid:false};
+      const file=target!=='universal'&&opts.variant==='catalog'?'dist/fuel-guard-'+report.version+'-windows.zip':path.join(dir,files[0]);
       const hash=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
       if(hash!==fs.readFileSync(file+'.sha256','utf8').trim().split(/\s+/)[0])return {valid:false};
-      report.hashes[target]=hash;
+      if(target==='universal'){
+        const zip=path.join('dist',files[0]);
+        if(hash!==createHash('sha256').update(fs.readFileSync(zip)).digest('hex')||
+           fs.readFileSync(zip+'.sha256','utf8').trim()!==hash+'  '+files[0])return {valid:false};
+        report.universalHash=hash;
+      }else report.hashes[target]=hash;
       return {valid:true};
     });
     results.perTarget[target]={packaging:results[key]};
@@ -89,6 +95,14 @@ if(full&&selected.includes('windows-x64')){
   if(win.packaging)step('firstUse',[...testArgs,'scripts/first-use.mjs'],complete);
   Object.assign(win,{firstUse:results.firstUse,launcher:results.firstUse,rollback:results.firstUse,
     upgrade:results.upgrade,reset:results.reset});
+}
+// A native installation or rollback never qualifies the shared artifact.
+if(opts.variant==='universal'){
+  report.hashes={};
+  for(const target of selected){
+    if(report.universalHash)report.hashes[target]=report.universalHash;
+    results.perTarget[target]={packaging:results['pack-universal']===true};
+  }
 }
 const template={version:report.version,openCritical:null,targets:{}};
 for(const [target,sha256] of Object.entries(report.hashes)){

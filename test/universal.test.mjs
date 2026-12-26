@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {runInNewContext} from 'node:vm';
 import {packageInput} from '../scripts/package-input.mjs';
 import {targetFor,targets} from '../scripts/targets.mjs';
@@ -25,7 +25,7 @@ function build(t,advisories=true){
   return {root,plugin,hooks,sourcePath};
 }
 
-test('universal lab stays outside release targets and passes the package audit',t=>{
+test('universal artifact stays separate from native platform targets and passes the package audit',t=>{
   assert.throws(()=>targetFor('universal'),/Unknown Fuel Guard target/);
   const {root,plugin}=build(t);
   const hashes=packageInput(repo,root,{unix:true});
@@ -48,7 +48,7 @@ for(const mode of [false,true])test('one platform-aware command per event, advis
     const h=handlers[0];
     assert.equal(h.type,'command');
     assert.equal(h.timeout,3);
-    assert.equal(h.command,'/bin/sh "$PLUGIN_ROOT/launch.sh"'+(mode?' --advisories':''));
+    assert.equal(h.command,'case "$PLUGIN_ROOT" in /*) ;; *) exit 1 ;; esac; exec /bin/sh "$PLUGIN_ROOT/launch.sh"'+(mode?' --advisories':''));
     assert.match(h.commandWindows,/\$env:ProgramFiles.*nodejs\\node\.exe/);
     assert.match(h.commandWindows,/\$env:NODE_OPTIONS=\$null.*\$env:NODE_PATH=\$null.*& \$node/);
     assert.ok(h.commandWindows.endsWith('"$env:PLUGIN_ROOT/plugin.mjs"'+(mode?' --advisories':'')+'; exit $LASTEXITCODE'));
@@ -99,7 +99,11 @@ test('doctor checks the active file, selected command, trust and duplicates sepa
   assert.equal(classifyHooks(rows,active).status,'ready');
   rows[0].sourcePath=path.join(plugin,'old','hooks','hooks.json');
   assert.equal(first(),'entry-mismatch');
+  rows[0].command='node "'+active.entry+'" "'+path.join(plugin,'launch.sh')+'"';
+  assert.equal(first(),'entry-mismatch');
   rows[0].sourcePath=sourcePath;
+  assert.equal(first(),'entry-mismatch');
+  rows[0].command=windows?hooks.SessionStart[0].hooks[0].commandWindows:hooks.SessionStart[0].hooks[0].command;
   const saved=rows[0].command;
   const other=hooks.SessionStart[0].hooks[0];
   rows[0].command=windows?other.command:other.commandWindows;
@@ -109,4 +113,26 @@ test('doctor checks the active file, selected command, trust and duplicates sepa
   rows[0].command=saved;
   rows.push(rows[0]);
   assert.equal(first(),'duplicate');
+});
+
+test('missing and relative hook roots never execute a project entry',t=>{
+  const {root,hooks}=build(t);
+  const h=hooks.SessionStart[0].hooks[0];
+  const dir=path.join(root,'relative');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir,'plugin.mjs'),"console.log('fixture')");
+  fs.writeFileSync(path.join(dir,'launch.sh'),'echo fixture\n');
+  const exe=windows?path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'):'/bin/sh';
+  const args=windows?['-NoProfile','-NonInteractive','-Command',h.commandWindows]:['-c',h.command];
+  for(const value of ['relative','',dir]){
+    const result=spawnSync(exe,args,{cwd:root,env:{...process.env,PLUGIN_ROOT:value},encoding:'utf8',timeout:5000,windowsHide:true});
+    assert.ifError(result.error);
+    if(value===dir){
+      assert.equal(result.status,0,result.stderr);
+      assert.equal(result.stdout.trim(),'fixture');
+    }else{
+      assert.notEqual(result.status,0);
+      assert.equal(result.stdout,'');
+    }
+  }
 });

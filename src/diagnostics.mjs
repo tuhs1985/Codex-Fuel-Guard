@@ -49,11 +49,8 @@ export function otherCopies(active){
 // Environment-based commands contain no expanded version path. Bind the live
 // row to this installation's hooks file and the exact native command in it.
 function matchesLauncher(row,active,event){
-  const command=row.command?.replaceAll('\\','/');
-  const target=active.launcher??active.entry;
-  if(!target)return true;
-  if(!/\$(?:env:)?PLUGIN_ROOT\//.test(command))return command?.includes(target.replaceAll('\\','/'));
-  if(!active.entry)return false;
+  if(!active.entry)return !active.launcher;
+  const root=path.dirname(active.entry);
   const file=path.join(path.dirname(active.entry),'hooks','hooks.json');
   if(row.source!=='plugin'||row.sourcePath!==file)return false;
   try{
@@ -61,8 +58,17 @@ function matchesLauncher(row,active,event){
     const groups=JSON.parse(fs.readFileSync(file,'utf8')).hooks[key];
     if(groups.length!==1||groups[0].hooks.length!==1)return false;
     const h=groups[0].hooks[0],win=process.platform==='win32';
-    return h.type==='command'&&row.command===(win?h.commandWindows:h.command)&&
-      command.includes(win?'"$env:PLUGIN_ROOT/plugin.mjs"':'"$PLUGIN_ROOT/launch.sh"');
+    if(h.type!=='command'||typeof row.command!=='string'||!row.command)return false;
+    if(Object.hasOwn(h,'commandWindows')){
+      return row.command===(win?h.commandWindows:h.command)&&
+        row.command.includes(win?'"$env:PLUGIN_ROOT/plugin.mjs"':'"$PLUGIN_ROOT/launch.sh"');
+    }
+    // Native packages use a braced placeholder. Accept only the complete
+    // registered command or its exact expansion for this installation.
+    const token='$'+'{PLUGIN_ROOT}';
+    const launcher=path.basename(active.launcher??active.entry);
+    return h.command?.includes('"'+token+'/'+launcher+'"')&&
+      [token,root,root.replaceAll('\\','/')].some(value=>row.command===h.command.replaceAll(token,()=>value));
   }catch{return false;}
 }
 
