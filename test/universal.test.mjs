@@ -123,15 +123,21 @@ test('missing and relative hook roots never execute a project entry',t=>{
   fs.writeFileSync(path.join(dir,'plugin.mjs'),"console.log('fixture')");
   fs.writeFileSync(path.join(dir,'launch.sh'),'echo fixture\n');
   const exe=windows?path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'):'/bin/sh';
-  const args=windows?['-NoProfile','-NonInteractive','-Command',h.commandWindows]:['-c',h.command];
+  // Set the special folder inside the child so startup cannot reset it to
+  // the runner's system installation. Pass the fixture as data, never code.
+  const args=windows?['-NoProfile','-NonInteractive','-Command',
+    '$env:ProgramFiles=$env:FG_FIXTURE_DIR; '+h.commandWindows]:['-c',h.command];
   // setup-node can supply Node from the tool cache. Exercise the unchanged
   // Program Files lookup with the test runner's own binary in a disposable tree.
   const env={...process.env};
   if(windows){
-    for(const key of Object.keys(env))if(key.toLowerCase()==='programfiles')delete env[key];
-    env.ProgramFiles=path.join(root,'Program Files');
-    fs.mkdirSync(path.join(env.ProgramFiles,'nodejs'),{recursive:true});
-    fs.copyFileSync(process.execPath,path.join(env.ProgramFiles,'nodejs','node.exe'));
+    env.FG_FIXTURE_DIR=path.join(root,'Program Files');
+    fs.mkdirSync(path.join(env.FG_FIXTURE_DIR,'nodejs'),{recursive:true});
+    fs.copyFileSync(process.execPath,path.join(env.FG_FIXTURE_DIR,'nodejs','node.exe'));
+    const major=execFileSync(exe,[...args.slice(0,-1),
+      '(Get-Item -LiteralPath (Join-Path $env:FG_FIXTURE_DIR "nodejs/node.exe")).VersionInfo.FileMajorPart'],
+      {env,encoding:'utf8',timeout:5000,windowsHide:true});
+    assert.equal(Number(major),Number(process.versions.node.split('.')[0]));
   }
   for(const value of ['relative','',dir]){
     const result=spawnSync(exe,args,{cwd:root,env:{...env,PLUGIN_ROOT:value},encoding:'utf8',timeout:5000,windowsHide:true});
