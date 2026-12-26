@@ -124,8 +124,17 @@ test('missing and relative hook roots never execute a project entry',t=>{
   fs.writeFileSync(path.join(dir,'launch.sh'),'echo fixture\n');
   const exe=windows?path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'):'/bin/sh';
   const args=windows?['-NoProfile','-NonInteractive','-Command',h.commandWindows]:['-c',h.command];
+  // setup-node can supply Node from the tool cache. Exercise the unchanged
+  // Program Files lookup with the test runner's own binary in a disposable tree.
+  const env={...process.env};
+  if(windows){
+    for(const key of Object.keys(env))if(key.toLowerCase()==='programfiles')delete env[key];
+    env.ProgramFiles=path.join(root,'Program Files');
+    fs.mkdirSync(path.join(env.ProgramFiles,'nodejs'),{recursive:true});
+    fs.copyFileSync(process.execPath,path.join(env.ProgramFiles,'nodejs','node.exe'));
+  }
   for(const value of ['relative','',dir]){
-    const result=spawnSync(exe,args,{cwd:root,env:{...process.env,PLUGIN_ROOT:value},encoding:'utf8',timeout:5000,windowsHide:true});
+    const result=spawnSync(exe,args,{cwd:root,env:{...env,PLUGIN_ROOT:value},encoding:'utf8',timeout:5000,windowsHide:true});
     assert.ifError(result.error);
     if(value===dir){
       assert.equal(result.status,0,result.stderr);
