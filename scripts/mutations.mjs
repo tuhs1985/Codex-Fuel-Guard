@@ -12,6 +12,7 @@ const cases=[
   ['core','w.remaining <= t &&','w.remaining < t &&','core','20, 10, 5'],
   ['core','Math.min(...crossed)','Math.max(...crossed)','core','steep drop'],
   ['core','at-prior.at>=15000','at-prior.at>=90000','early-reset','early weekly refill persists'],
+  ['core','w.remaining<old.remaining+3','w.remaining<old.remaining+1','early-reset','small weekly refill stays blocked across midnight'],
   ['confirmation','now-at>=300000','now-at>300000','sandbox','save and reconcile once'],
   ['confirmation','event.agent_id!=null','false','sandbox','save and reconcile once'],
   ['confirmation',String.raw`event.prompt.replace(/\r?\n$/,'')`,'event.prompt','sandbox','save and reconcile once'],

@@ -10,6 +10,8 @@ A settings confirmation is visible in chat. The prompt handler checks the exact 
 
 Before the first observation, CLI diagnostics can briefly create a random empty file in an existing plugin data directory to verify write access. Use --read-only to skip this check.
 
+For a blocked small weekly refill, the local window retains the rejected reset, timestamp, conflict flag and minima across one midnight. The optional [operator recovery](docs/diagnostics.md#small-refill-recovery) reads independent private evidence and makes two live quota reads per command. Apply leaves a verified SQLite and recovery pair beside the data directory. Keep the evidence, preview, confirmation and rollback files private.
+
 Status omits other users' grant logs. Full doctor output can reveal local identifiers. Redact it before sharing. Keep backups private. To remove the plugin, follow the removal guide and stop all writers before deleting only its own data directory and any private backups you control. Deleting the data loses recovery evidence. Maintain an independent record of active limits and authorizations.
 
 ## Optional device handoff

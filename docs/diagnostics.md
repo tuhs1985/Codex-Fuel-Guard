@@ -8,6 +8,35 @@ During confirmation daily.resetCheck may report awaiting-confirmation. Weekly co
 
 On confirmation weekly warnings rearm. For an existing accounting day the conservative daily total includes earlier usage plus the decline from 100 to the lower observed post-reset percentage. A weekly reset does not authorize extra daily spending. Existing grants and waivers still apply. The previous advertised reset and minimum appear in daily.earlyReset. Device exchange is unavailable for a day with overlapping reset dates because FG1 cannot represent this history. Retain independent records until a complete new day.
 
+### Small refill recovery
+
+After an accepted 98% or 99% reading, even 100% falls short of the automatic three-point rule. `daily.resetCheck` reports `insufficient-increase` when the latest identified weekly reading has a plausible later reset and the increase cannot meet that rule. A failed read still reports its own error. The balance stays unknown, including after midnight. Wait for normal rollover if evidence is missing. Never clear the database to start a new budget.
+
+An operator with independent same-account records can review **one** early refill on the same day or across one local midnight. The source-only utility also supports a ledger from before this diagnostic. Use a trusted matching source checkout, the original local time zone and the same signed-in profile. Pause other activity while reviewing. This procedure cannot resolve a disputed account, provisional ledger, handoff, prior overlapping reset or damaged recovery pair.
+
+Prepare a private UTF-8 JSON file outside the checkout. Use exactly `timeZone` (the ledger zone) and `observations` (an ordered array of 2 to 10,000 records, file at most 2 MiB). Each observation must be the four fields returned by [freshEvidence](../src/handoff.mjs) for a complete, identified Codex weekly reading.
+
+| Field | Required evidence |
+| --- | --- |
+| `account` | The same local account fingerprint in every row |
+| `at` | Observation time in Unix milliseconds, strictly increasing |
+| `reset` | The exact new reset in Unix seconds, identical throughout |
+| `remaining` | Whole weekly percentage from 0 through 100 |
+
+Start with two 100% readings 15 seconds to one hour apart. The first must be on the original ledger day, within one minute of the start of the new seven-day window. Include **all** subsequent readings and minima. For overnight recovery, the last reading yesterday and the first today must match and be at most 30 minutes apart. Only use records whose origin and completeness you can verify independently. A fingerprint checks consistency and cannot prove provenance or reveal omitted observations. Never guess missing values.
+
+Run locally with Node 24. Replace the two placeholders with absolute paths to the affected data directory and the evidence file. Keep all output private.
+
+```text
+node scripts/recover-small-refill.mjs "<data-directory>" "<evidence.json>" --preview
+node scripts/recover-small-refill.mjs "<data-directory>" "<evidence.json>" --apply
+```
+
+Each command checks two live readings at least 15 seconds apart. Preview reads a disposable copy. Compare its date, opening, low, usage and allowance with independent records. Same-day usage includes all earlier spending plus the drop from 100. Overnight, review `previousDayUsed` separately. Today's usage starts at the verified opening and uses the lowest observed balance. Prior-day grants expire normally. No limit is changed.
+
+Only after review, enter the private preview confirmation at the apply prompt within five minutes. A changed reading that affects the result, a changed ledger, or a day change requires a new review. Apply verifies a private sibling directory named `before-small-refill-*` containing a SQLite backup and its matching recovery file before writing. Keep this rollback pair together. Verify the next ordinary hook in Fuel Doctor. On a conflict, preserve both files and the backup for local review.
+
+### Other coverage and recovery checks
 
 For 0.8.1 check daily.accounting separately from reader health. A healthy local reader can still have provisional cross-device history. Incomplete account or weekly evidence, a changed base policy or an old ledger without periods can prevent a [private handoff](device-handoff.md). A recovery conflict withholds the daily balance. Preserve both files and use independently verified history.
 

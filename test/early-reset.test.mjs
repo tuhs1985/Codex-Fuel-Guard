@@ -38,6 +38,26 @@ test('early weekly refill persists across callbacks, preserves carry and re-arms
   assert.equal(later.daily.used,168);
   assert.ok(later.history.some(x=>x.at===at+83000&&x.threshold===20));
 });
+test('small weekly refill stays blocked across midnight and is distinct from a reader failure',async t=>{
+  for(const opening of [98,99]){
+    const {send}=fixture(t);
+    await send(0,sample(opening,prev));
+    await send(16000,sample(100));
+    const same=await send(36000,sample(100));
+    assert.equal(same.daily.status,'unknown');
+    assert.equal(same.daily.resetCheck,'insufficient-increase');
+    const tomorrow=await send(86400000,sample(95));
+    assert.equal(tomorrow.daily.status,'uninitialized');
+    assert.equal(tomorrow.daily.left,null);
+    assert.equal(tomorrow.coverage.weekly,'unavailable');
+    assert.equal(tomorrow.daily.resetCheck,'insufficient-increase');
+    const outage=await send(86420000,null);
+    assert.equal(outage.reason,'quota-read');
+    assert.equal(outage.daily.resetCheck,undefined);
+    assert.equal((await send(86440000,sample(95))).daily.resetCheck,'insufficient-increase');
+    assert.equal((await send(86460000,sample(95,prev))).daily.resetCheck,undefined);
+  }
+});
 test('missing primary during an early reset still requires two fresh readings',async t=>{
   const {dir,send}=fixture(t);
   await send(0,sample(80,prev));

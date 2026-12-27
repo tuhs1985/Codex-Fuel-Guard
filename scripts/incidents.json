@@ -40,5 +40,7 @@
   "mac-order": "only absolute executable paths",
   "alias-escape": "project directory alias excludes",
   "wal-recovery": "WAL recovery retries extended BUSY",
-  "writer-spin": "a held WAL writer must time out without spinning"
+  "writer-spin": "a held WAL writer must time out without spinning",
+  "small-weekly-refill": "small weekly refill stays blocked across midnight",
+  "small-refill-recovery": "small refill recovery across midnight preserves both minima"
 }

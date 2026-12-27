@@ -172,9 +172,18 @@ export function initialState() {
 // Only a full, identified weekly snapshot can corroborate an unscheduled
 // refill. Store one candidate across invocations, never a history of polls.
 function earlyRefill(old,w,at,identified){
-  if(!identified||w.key!=='codex:10080'||w.resetsAt>at/1000+604860||
-     w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20)){
+  const plausible=identified&&w.key==='codex:10080'&&w.resetsAt<=at/1000+604860;
+  if(!plausible||w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20)){
     delete old.refill;
+    // A one- or two-point top-up can never meet the automatic threshold.
+    // Retain minima across one midnight, separate from automatic evidence.
+    if(plausible&&(old.remaining===98||old.remaining===99)){
+      const prior=old.smallRefill;
+      const today=prior&&new Date(prior.at).toDateString()===new Date(at).toDateString();
+      old.smallRefill={at,reset:w.resetsAt,low:today?Math.min(prior.low,w.remaining):w.remaining,
+        previousLow:today?prior.previousLow:prior?.low,
+        conflict:!!prior&&(prior.conflict||prior.reset!==w.resetsAt)};
+    }
     return;
   }
   const prior=old.refill;
@@ -253,6 +262,7 @@ export class Guard {
         w.resetsAt > old.resetsAt &&
         at >= old.resetsAt * 1000;
       if (!old || reset || early) old = { fired: [], recovery: {}, event: null };
+      delete old.smallRefill;
       if(early)old.early=early;
       Object.assign(old, w, { seenAt: at, available: true });
       const thresholds=thresholdsFor(c,w.minutes);

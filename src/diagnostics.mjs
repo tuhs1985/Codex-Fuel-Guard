@@ -189,6 +189,7 @@ export function nextAction({hooks,health,reason,recovery,daily,installation}){
   if(hooks?.handlers?.some(h=>h.activity!=='fresh'))return 'Check hook activity after a new session, prompt and ordinary tool use.';
   if(hooks?.status==='unverified')return 'Verify live trust in Settings → Hooks. Saved trust and execution are separate evidence.';
   if(daily?.status==='unconfigured')return 'Choose daily pacing or disable it in Fuel Configure.';
+  if(daily?.resetCheck==='insufficient-increase')return 'The weekly increase is too small to confirm. Preserve both records and review the small refill procedure in docs/diagnostics.md.';
   if(health!=='healthy')return 'Review coverage and recovery in Fuel Doctor.';
   if(installation?.otherCached?.length)return 'Check the enabled source before removing older cached versions.';
   return 'No action needed for observed coverage.';
