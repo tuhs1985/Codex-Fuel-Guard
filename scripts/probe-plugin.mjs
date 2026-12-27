@@ -154,9 +154,8 @@ for(const args of [['configure',date,'dailyLimit=80'],['override',date,'thread',
 assert.equal(cli('status').daily.left,8);
 cli('configure',date,'--user-authorized','creditStep=50');
 assert.equal(cli('status').settings.creditStep,50);
-cli('override',date,'thread','20','--user-authorized');
-assert.equal(cli('status').daily.left,13);
-cli('override',date,'thread','revoke','--user-authorized');
+assert.equal(spawnSync(process.execPath,[entry,'override','--profile',date,'thread','20','--user-authorized'],
+  {env,windowsHide:true,timeout:5000}).status,1);
 assert.equal(cli('status').daily.left,8);
 console.log('Four registered skills, scoped CLI and missing authorization checks passed.');
 const missing=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','$env:ProgramFiles=$env:PLUGIN_DATA; '+commands.get('posttooluse')],{

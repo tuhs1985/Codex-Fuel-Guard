@@ -7,6 +7,8 @@ description: Set up Fuel Guard, check prerequisites, test delivery or configure 
 
 On Windows set `$node = Join-Path $env:ProgramFiles 'nodejs\node.exe'`. Set `$entry` to the absolute path of [the packaged CLI](../../plugin.mjs), relative to this installed skill directory. Resolve from the installed plugin, never the user's project. Use the current Codex profile. If Node.js 24 is unavailable, report the prerequisite.
 
+To increase or disable an existing daily limit, handle that change separately using `& $node $entry request-limit --profile VALUE` with 1 to 100 or off. Only the user can approve in the local desktop dialog. Never interact with that dialog, use authorization flags or retry automatically. Verify saved settings with read-only status.
+
 Run `& $node $entry setup --profile` for onboarding. Show runtime source, Node and CLI versions, health, recovery, each handler’s live trust, saved decision and activity separately. If the CLI omits this source, live trust is unverified. Ask the user to review desktop hooks. Never grant trust or seek elevation. Show plan and coverage, available credits, local day and settings. Mark missing readings or unreconciled spending unknown. Offer keep, edit, cancel and optional delivery test. Verify installation.id and version. If identity or current values are uncertain, stop and explain how to run Fuel Doctor. Never substitute another installation.
 
 ## Open settings
@@ -22,7 +24,7 @@ When the user opens setup or asks to review settings, show one compact table in 
 
 If five-hour coverage is not applicable, label row 1 as the base list. Only weekly warnings fire on a weekly-only plan. Explain that linked lists change together. When changing only five-hour warnings on a linked profile, pin the old weekly list in the same update. These are advisory preferences. They do not alter the provider's allowance. Never infer a spending grant or reset a verified baseline.
 
-A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the 0.9.1 tester kit.
+A device handoff is a separate private terminal operation. Never ask for an FG1 record in chat or treat it as a settings or ledger confirmation. Refer to PRIVATE-HANDOFF.md in the 0.9.3 tester kit.
 
 ## Save changes
 

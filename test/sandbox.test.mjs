@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {readSnapshot} from '../src/snapshot.mjs';
-import {observe,doctor,changeAllowance} from '../src/plugin.mjs';
+import child from 'node:child_process';
+import {observe,doctor,changeAllowance,requestPolicy} from '../src/plugin.mjs';
 
 const id='sandbox-owner',base=Date.parse('2026-12-14T15:30Z'),reset=base/1000+604800;
 const event={hook_event_name:'UserPromptSubmit',session_id:id};
@@ -114,7 +115,14 @@ async function prepared(t,accountId='fixture-account'){
   await send('hello');
   await send(f.report('dailyLimit=15').preview.confirmation);
   await send(f.report('reconcile baseline=74 used=4 reset='+reset+' low=70').preview.confirmation);
-  return {...f,send,view};
+  // Fake the OS process only. No production environment or CLI approval switch.
+  const display=process.env.DISPLAY;
+  process.env.DISPLAY=':fixture';
+  t.after(()=>{if(display===undefined)delete process.env.DISPLAY;else process.env.DISPLAY=display;});
+  let decision=()=>({status:0,stdout:'Approved'});
+  t.mock.method(child,'spawnSync',(...args)=>decision(...args));
+  const ask=(kind,body,at=base,who=id,clock=()=>at)=>requestPolicy(f.active,who,kind,body,clock);
+  return {...f,send,view,ask,respond:fn=>decision=fn};
 }
 
 test('setup reads weekly-only and dual profiles without inventing history or applying cancelled edits',async t=>{
@@ -130,66 +138,86 @@ test('setup reads weekly-only and dual profiles without inventing history or app
   const g=await prepared(t);
   assert.equal(g.report().coverage.fiveHour,'fresh');
   assert.equal(g.report().daily.left,11);
-  const off=g.report('dailyLimit=off').preview;
-  assert.equal(off.after.dailyLimit,null);
-  await g.send(off.confirmation);
+  await g.ask('limit','19');
+  assert.equal(g.report().daily.limit,19);
+  await g.ask('limit','off');
   assert.equal(g.report().daily.status,'disabled');
+  await g.send(g.report('dailyLimit=15').preview.confirmation);
+  assert.equal(g.report().daily.used,4);
 });
 
-test('separate consent under lock, grant scopes, masked totals, lost reply, issuer-only revoke and replay',async t=>{
-  const {send,view,report,dir}=await prepared(t);
+test('a synthetic user prompt cannot authorize temporary spending or disable pacing',async t=>{
+  const {view,report,send}=await prepared(t);
+  for(const [kind,body] of [['override','shared 99'],['waiver','shared '+utc(base+60000)]]){
+    const p=view(body,base+1,kind).preview;
+    await send(p.confirmation??('Fuel Guard '+p.action+' '+body+' '+base+'-'+p.binding),base+1);
+    assert.equal(report(undefined,base+1).daily.policyRevision,2);
+    assert.equal(report(undefined,base+1).daily.status,'active');
+  }
+  assert.equal(report('dailyLimit=off',base+1).preview,undefined);
+  assert.equal(report('dailyLimit=100',base+1).preview,undefined);
+});
+
+test('separate consent under lock survives a lost reply without a second approval',async t=>{
+  const {ask,respond,report}=await prepared(t);
+  let dialogs=0;
+  respond(()=>{dialogs++;return {status:0,stdout:'Approved'};});
+  const body='shared '+utc(base+3*86400000);
+  await ask('waiver',body); // Discard the reply, as if the CLI closed after COMMIT.
+  const saved=report().daily;
+  assert.equal(saved.waivers[0].until,base+3*86400000);
+  await assert.rejects(ask('waiver',body));
+  assert.equal(dialogs,1);
+  assert.deepEqual(report().daily,saved);
+});
+
+test('desktop approvals preserve masked grants, issuer-only revoke and no duplicate submission',async t=>{
+  const {ask,report,view,dir}=await prepared(t);
   assert.equal(report('thread 18').preview,undefined);
   const p=view('thread floor=54').preview;
   assert.equal(p.after.grant,20);
   assert.equal(p.after.floor,54);
   assert.equal(p.before.limit,15);
-  assert.equal(p.expiresAt,base+300000);
-  for(const extra of [{agent_id:id},{thread_id:'elsewhere'},{session_id:'other-chat'},{permission_mode:'plan'}])
-    await send(p.confirmation,base+1,extra);
-  for(const text of [p.confirmation+' ',p.confirmation.replace('grant','save'),p.confirmation.replace('54','53'),
-    p.confirmation.replace('thread','shared')])await send(text,base+2);
-  assert.equal(report(undefined,base+2).daily.limit,15);
-  await send(p.confirmation,base+3);
-  const status=at=>summary(report(undefined,base+at)).daily;
-  assert.equal(status(3).policyRevision,p.revision);
-  assert.equal(status(3).threadGrant,20);
-  assert.equal(doctor(dir,base+3,'other-chat').daily.limit,15);
-  await send(p.confirmation,base+4);
-  assert.equal(status(4).policyRevision,p.revision);
-  const shared=view('shared 18',base+4).preview;
+  assert.equal(p.confirmation,undefined);
+  await ask('override','thread floor=54');
+  const status=()=>summary(report()).daily;
+  assert.equal(status().policyRevision,p.revision);
+  assert.equal(status().threadGrant,20);
+  assert.equal(doctor(dir,base,'other-chat').daily.limit,15);
+  await assert.rejects(ask('override','thread 20'));
+  const shared=view('shared 18').preview;
   assert.equal(shared.after.limit,20);
   assert.equal(shared.scopeFloor,56);
-  await send(shared.confirmation,base+5);
-  assert.equal(doctor(dir,base+5,'other-chat').daily.limit,18);
-  assert.equal(view('shared revoke',base+5,'override','other-chat').preview,undefined);
-  const revoke=view('thread revoke',base+5).preview;
-  assert.match(revoke.confirmation,/^Fuel Guard revoke/);
-  await send(revoke.confirmation,base+6);
-  assert.equal(status(6).limit,18);
-  assert.equal(status(6).used,4);
-  await send(revoke.confirmation,base+7);
-  assert.equal(status(7).policyRevision,revoke.revision);
-  assert.equal(status(7).sharedGrant,18);
+  await ask('override','shared 18');
+  assert.equal(doctor(dir,base,'other-chat').daily.limit,18);
+  await assert.rejects(ask('override','shared revoke',base,'other-chat'));
+  await ask('override','thread revoke');
+  await assert.rejects(ask('override','thread revoke'));
+  assert.equal(status().limit,18);
+  assert.equal(status().used,4);
+  assert.equal(status().sharedGrant,18);
 });
 
-test('stale policy, profile, clock, day and changed or absent account prevent authorization',async t=>{
-  const {send,view,report,active}=await prepared(t);
-  const p=view('shared 18').preview.confirmation;
-  await send(p,base+1,{},'fixture-account',{...active,version:'0.1.0'});
-  assert.equal(report(undefined,base+1).daily.limit,15);
-  await send(report('creditStep=5',base+1).preview.confirmation,base+1);
-  await send(p,base+2);
-  assert.equal(report(undefined,base+2).daily.limit,15);
-  const next=view('thread 19',base+2).preview.confirmation;
-  await send(next,base+300002);
-  assert.equal(report(undefined,base+300002).daily.limit,15);
-  const last=view('shared 19',base+300002).preview.confirmation;
-  await send(last,base+300003,{},null);
-  assert.equal(view('shared 19',base+300003).preview,undefined);
-  await send(last,base+300004,{},'different-account');
-  assert.equal(report(undefined,base+300004).daily.overrides.length,0);
-  await send(last,base+86400000);
-  assert.equal(report(undefined,base+86400000).daily.limit,15);
+test('cancel, missing GUI, timeout, stale account and concurrent policy edits fail closed',async t=>{
+  const {ask,respond,report,dir,send}=await prepared(t);
+  for(const reply of [{status:1},{status:null,signal:'SIGTERM'},{status:0,error:Error('timeout')}]){
+    respond(()=>reply);
+    await assert.rejects(ask('override','shared 18'),/Cancelled/);
+  }
+  respond(()=>({status:0,stdout:'Approved'}));
+  let i=0;
+  await assert.rejects(ask('override','shared 18',base,id,()=>i++?base+300000:base),/expired/);
+  respond(()=>{
+    changeAllowance(dir,{operation:'configure',issuer:id,authorized:true,date:report().daily.date,changes:{creditStep:8}},base);
+    return {status:0,stdout:'Approved'};
+  });
+  await assert.rejects(ask('override','shared 18'),/changed/);
+  assert.equal(report().daily.limit,15);
+  await send('refresh',base+16000,{},null);
+  await assert.rejects(ask('override','shared 19',base+16000));
+  await send('refresh',base+32000,{},'different-account');
+  await assert.rejects(ask('override','shared 19',base+32000));
+  assert.equal(report(undefined,base+32000).daily.overrides.length,0);
 });
 
 test('targeted test waits for main tool boundary, never replays or changes the real ledger',async t=>{
@@ -228,14 +256,16 @@ test('share report reconstructs a fixed schema even with hostile nested content'
 });
 
 test('a confirmation issued one second before local midnight cannot extend the next day',async t=>{
-  const {send,view,report}=await prepared(t);
+  const {send,view,report,ask}=await prepared(t);
   const midnight=new Date(base);
   midnight.setHours(24,0,0,0);
   const before=midnight.getTime()-1000;
   await send('fresh sample',before);
   const p=view('thread 25',before).preview;
   assert.ok(p.expiresAt>before+2000);
-  await send(p.confirmation,before+2000);
+  let n=0;
+  await assert.rejects(ask('override','thread 25',before,id,()=>n++?before+2000:before));
+  await send('new day',before+2000);
   const d=report(undefined,before+2000).daily;
   assert.notEqual(d.date,p.day);
   assert.equal(d.limit,15);
@@ -259,53 +289,46 @@ test('a failed test output cannot cause duplicate delivery on retry',async t=>{
 
 const utc=ms=>new Date(ms).toISOString().replace('.000Z','Z');
 
-test('waivers require separate exact consent, account, scope and current policy',async t=>{
-  const {send,view,report}=await prepared(t);
+test('waivers require explicit approval, verified account, exact scope and issuer',async t=>{
+  const {ask,view,report,respond}=await prepared(t);
   const body='shared '+utc(base+60000);
-  const preview=at=>view(body,at,'waiver').preview;
-  assert.equal(report(body).preview,undefined);
-  for(const invalid of ['shared forever','thread withdraw','shared '+utc(base),'shared '+utc(base+86401000),
+  for(const invalid of ['shared forever','thread withdraw','shared '+utc(base),
     'thread 2026-02-31T22:00:00Z','worker '+utc(base+50000)])
-    assert.equal(view(invalid,base,'waiver').preview,undefined);
-  const p=preview(base);
-  assert.equal(p.action,'waive');
-  for(const extra of [{agent_id:id},{permission_mode:'plan'},{session_id:'elsewhere-chat'}])
-    await send(p.confirmation,base+1,extra);
-  await send(p.confirmation.replace('shared','thread'),base+2);
-  await send(p.confirmation,base+3,{},null);
-  assert.equal(preview(base+3),undefined);
-  await send('fresh',base+16000);
-  await send(view('thread 19',base+16000).preview.confirmation,base+16001);
-  await send(p.confirmation,base+16002);
-  assert.equal(report(undefined,base+16002).daily.status,'active');
-  const fresh=preview(base+16002);
-  await send(fresh.confirmation,base+16003);
-  await send(fresh.confirmation,base+16004);
-  const d=report(undefined,base+16004).daily;
-  assert.equal(d.policyRevision,fresh.revision);
-  assert.equal(d.status,'waived');
-  assert.equal(d.limit,19);
-  assert.equal(view('shared withdraw',base+16004,'waiver','another-chat').preview,undefined);
-  const end=view('shared withdraw',base+16004,'waiver').preview;
-  await send(end.confirmation,base+16005);
-  await send(fresh.confirmation,base+16006);
-  const after=report(undefined,base+16006).daily;
+    await assert.rejects(ask('waiver',invalid));
+  await ask('override','thread 19');
+  const p=view(body,base,'waiver').preview;
+  assert.equal(p.confirmation,undefined);
+  respond((exe,args,opts)=>{
+    const text=opts.env.FG_MESSAGE??args.join(' ');
+    assert.match(text,/All chats and workers/);
+    assert.ok(text.includes(p.until)&&text.includes(id));
+    assert.ok(path.isAbsolute(exe));
+    assert.equal(opts.stdio[0],'ignore');
+    return {status:0,stdout:'Approved'};
+  });
+  await ask('waiver',body);
+  await assert.rejects(ask('waiver',body));
+  assert.equal(report().daily.status,'waived');
+  await assert.rejects(ask('waiver','shared withdraw',base,'another-chat'));
+  await ask('waiver','shared withdraw');
+  const after=report().daily;
   assert.equal(after.status,'active');
   assert.equal(after.limit,19);
-  assert.equal(after.policyRevision,end.revision);
+  assert.equal(after.policyRevision,p.revision+1);
   assert.equal(after.used,4);
 });
 
 test('thread waiver survives recovery, continues metering and stops exactly at expiry',async t=>{
-  const {send,view,report,dir,active}=await prepared(t);
-  const until=base+60000;
-  const p=view('thread '+utc(until),base,'waiver').preview;
-  await send(p.confirmation,base+1);
+  const {ask,report,dir,active}=await prepared(t);
+  const until=base+86460000;
+  await ask('waiver','thread '+utc(until),base+1);
   assert.equal(doctor(dir,base+1,'another-chat').daily.status,'active');
   fs.unlinkSync(path.join(dir,'shadow.sqlite'));
   await observe(event,{dir,active,now:()=>base+20000,deliver:async()=>{},read:async()=>({
     accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'pro',
       primary:{windowDurationMins:10080,usedPercent:45,resetsAt:reset}}})});
+  await observe(event,{dir,active,now:()=>until-32000,deliver:async()=>{},read:async()=>({accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'pro',primary:{windowDurationMins:10080,usedPercent:26,resetsAt:reset}}})});
+  await observe(event,{dir,active,now:()=>until-1000,deliver:async()=>{},read:async()=>({accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'pro',primary:{windowDurationMins:10080,usedPercent:45,resetsAt:reset}}})});
   const d=report(undefined,until-1).daily;
   assert.equal(d.status,'waived');
   assert.equal(d.used,19);
@@ -316,10 +339,10 @@ test('thread waiver survives recovery, continues metering and stops exactly at e
 });
 
 test('shared waiver reaches workers once, preserves quota alerts and restores guidance after withdrawal',async t=>{
-  const {view,send,dir,active,report}=await prepared(t);
+  const {ask,send,dir,active,report}=await prepared(t);
   const text=x=>x.advice.join('\n');
-  const p=view('shared '+utc(base+60000),base,'waiver').preview;
-  assert.match(text(await send(p.confirmation,base+1)),/shared daily waiver active/);
+  await ask('waiver','shared '+utc(base+60000));
+  assert.match(text(await send('ordinary',base+1)),/shared daily waiver active/);
   assert.equal(report('dailyLimit=off',base+1).preview,undefined);
   const worker={agent_id:'worker-thread'};
   assert.match(text(await send('ordinary',base+2,worker)),/daily waiver active/);
@@ -331,8 +354,8 @@ test('shared waiver reaches workers once, preserves quota alerts and restores gu
   const alert=text(await low(16000));
   assert.match(alert,/5-hour/);
   assert.doesNotMatch(alert,/daily waiver active|points left/);
-  const withdraw=view('shared withdraw',base+16000,'waiver').preview;
-  const result=text(await low(16001,{prompt:withdraw.confirmation}));
+  await ask('waiver','shared withdraw',base+16000);
+  const result=text(await low(16001));
   assert.match(result,/0 points left.*Honor existing user authorization/);
   assert.equal(report(undefined,base+16001).daily.used,24);
   assert.match(text(await low(16002,worker)),/0 points left/);
@@ -340,10 +363,10 @@ test('shared waiver reaches workers once, preserves quota alerts and restores gu
 });
 
 test('an exhausted recipient is reminded once after waiver expiry even if previously warned',async t=>{
-  const {send,view,report}=await prepared(t);
+  const {send,ask,report}=await prepared(t);
   await send(report('dailyLimit=4').preview.confirmation);
-  const p=view('thread '+utc(base+30000),base,'waiver').preview;
-  await send(p.confirmation,base+1);
+  await ask('waiver','thread '+utc(base+30000));
+  await send('ordinary',base+1);
   assert.match((await send('other',base+2,{session_id:'other-thread'})).advice.join(),/0 points left/);
   assert.doesNotMatch((await send('before',base+29999)).advice.join(),/points left/);
   assert.match((await send('after',base+30000)).advice.join(),/0 points left.*Ask only if/);
@@ -416,28 +439,25 @@ for(const ending of ['\n','\r\n']){
     assert.doesNotMatch((await tool()).advice.join(),/synthetic/i);
   });
 
-  test('temporary permissions retain exact matching with '+suffix,async t=>{
-    const {send,view}=await prepared(t);
-    let at=base;
-    const until=new Date(base+600000).toISOString().replace('.000Z','Z');
-    for(const [kind,body] of [['override','thread 20'],['override','thread revoke'],
-      ['waiver','shared '+until],['waiver','shared withdraw']]){
-      const line=view(body,at,kind).preview.confirmation;
-      assert.doesNotMatch((await send(line+ending,at+=1000)).advice.join(),/accepted/);
-      assert.match((await send(line,at+=1000)).advice.join(),/accepted/);
+  test('retired temporary tokens cannot authorize with '+suffix,async t=>{
+    const {send,report}=await prepared(t);
+    for(const action of ['grant','revoke','waive','withdraw']){
+      const line='Fuel Guard '+action+' shared 20 '+base+'-'+'1'.repeat(24);
+      for(const tail of ['',ending])assert.match((await send(line+tail,base+1)).advice.join(),/No permission changed/);
     }
+    assert.equal(report(undefined,base+1).daily.policyRevision,2);
   });
 }
 
 test('failed confirmation output preserves metering but never grants permission',async t=>{
   const {view,dir,active,report}=await prepared(t);
-  const prompt=view('thread floor=54').preview.confirmation;
+  const prompt='Fuel Guard grant thread floor=54 '+base+'-'+'a'.repeat(24);
   await assert.rejects(observe({...event,prompt},{dir,active,now:()=>base+16000,
     read:async()=>({accountId:'fixture-account',rateLimits:{limitId:'codex',planType:'plus',
       primary:{windowDurationMins:300,usedPercent:35,resetsAt:reset},
       secondary:{windowDurationMins:10080,usedPercent:30,resetsAt:reset}}}),
     deliver:async output=>{
-      assert.match(output.hookSpecificOutput.additionalContext,/accepted/);
+      assert.match(output.hookSpecificOutput.additionalContext,/No permission changed/);
       throw Error('permission output lost');
     }}),/permission output lost/);
   const current=report(undefined,base+16000).daily;

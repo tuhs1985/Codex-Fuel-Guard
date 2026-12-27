@@ -1,6 +1,6 @@
 # Settings and migration
 
-In 0.9.1 send the confirmation by itself in the issuing main chat. Settings (including combined edits), ledger reconciliation and synthetic tests tolerate one final LF or CRLF added by the client. Extra spaces, blank lines, quotes and commentary are rejected. Grants, revocations, waivers and withdrawals still require the exact line without a newline. Verify the saved policy or armed test before continuing. If nothing changed, check hook activity and request a fresh preview. Never infer permission from a failed confirmation.
+In 0.9.3, temporary permissions and relaxing an existing daily limit require a local desktop decision. Old temporary confirmation lines and override flags cannot approve changes. Other settings, reconciliation and synthetic tests keep their exact main-chat save flow with one optional final LF or CRLF.
 
 Use the plugin's setup action where available or open Fuel Guard Settings (fuel-configure) in the skill picker. The guided menu runs in chat. It displays the current policy, lets you choose multiple edits and previews changes before saving. Using it involves a normal conversation. Background monitoring remains inference-free.
 
@@ -12,7 +12,9 @@ An exhausted allowance retains its original weekly floor even if consumption con
 
 An explicit applicable user waiver already authorizes spending within its scope. Check the current time, expiry, withdrawal and independent task limits. Do not require a second confirmation to continue. Fuel Guard cannot read chat history or private ledgers for you. Its ordinary floor notice accounts for that uncertainty.
 
-For a **new plugin-managed waiver**, use Fuel Override with `preview-waiver --profile shared YYYY-MM-DDTHH:mm:ssZ` or substitute `thread`. Confirm the user's intended local time and UTC conversion. Shared covers all recipients of this profile including workers. Thread covers the issuing main chat only. Expiry must be in the future through the current local day's end. Only the issuing main chat can withdraw it using `preview-waiver --profile shared withdraw` or its thread equivalent. Use the exact five-minute user confirmation flow below. Unverified daily history or missing current account evidence blocks plugin changes. This does not invalidate separate user authority.
+For a new waiver tell Fuel Override the scope and end date, for example “Waive daily pacing for all chats on this profile through July 4, 2027 at 4:30 PM local time.” Review the local date, time zone, UTC instant and issuing thread, then click Yes or Approve yourself. The helper proposes `request-waiver --profile shared YYYY-MM-DDTHH:mm:ssZ`. Use `thread` for this chat alone or `withdraw` in place of the time from the issuing chat. A waiver can span multiple days. It expires at that exact instant. Each new work day starts its own accounting. No waiver transfers to a different account, time zone or device. A previous version may ignore a multi-day waiver after rollback. Always verify status.
+
+The dialog runs only on an explicit request, outside the hook and database lock. It defaults to cancellation. It needs an interactive Windows desktop with Windows PowerShell and WPF under the standard Windows directory, macOS with osascript, or graphical Linux with /usr/bin/zenity. A sandbox may block it. Never automate the decision. Missing UI, cancellation, stale evidence, a changed account or concurrent budget edit cannot authorize spending. Recheck status after timeouts or missing responses. The plugin trusts the OS desktop and its local storage. It cannot defend against arbitrary same-user code that can manipulate the UI, replace its files or write SQLite directly.
 
 Check daily.policyRevision and daily.waivers in local status. Each until value is Unix milliseconds. While daily.status is waived, left and floor reflect the underlying budget. Spending, quota alerts and credit alerts continue. Each recipient sees the longest applicable expiry at a hook boundary. Withdrawal or expiry restores other applicable permissions and daily guidance at the next eligible boundary. No automatic turn is scheduled. The plugin does not synchronize waivers across devices.
 
@@ -22,7 +24,7 @@ Run `setup --profile` from the installed skill for local status and hook inspect
 
 Use `preview-override --profile thread 18` for a total of 18 points, `preview-override --profile shared floor=40` to translate a weekly floor once, or replace the value with `revoke`. Check the selected grant and effective total separately. A larger grant can mask a change. Only the issuer can replace or revoke a grant through this flow. Revoke before reducing it. Grants expire at the ledger's local day rollover. A floor is converted once and does not track later resets. Independent limits still apply.
 
-The user submits the exact grant or revoke line alone in the issuing main chat within five minutes. The hook refreshes quota even inside the normal cache interval. A missing accountId, account conflict, changed low or policy, or stale sample can prevent changes. Some builds may never supply accountId. Never bypass a rejected preview. Check daily.policyRevision, threadGrant, sharedGrant, limit and left using read-only status after submission or a lost response. A message alone cannot prove a commit.
+Use `request-override --profile SCOPE VALUE` to present a temporary grant or revocation. For a permanent increase or disabling an existing daily limit use `request-limit --profile VALUE` separately. Check daily.policyRevision, threadGrant, sharedGrant, limit and left using read-only status after a decision. No model response, command switch or pasted permission string approves a request.
 
 For an optional check use `preview-test --profile` and have the user submit its exact test line. The next main-chat PostToolUse within five minutes of preview attempts one simulated 21% to 20% crossing. Use `preview-test --profile gap` for a simulated two-minute gap ending at 4% with one checkpoint notice. Both use the default thresholds and run at an existing boundary. Normal accounting continues independently. Read status after that boundary. Written means hook output only. Ask the tester to confirm receipt separately. A crash may leave delivery uncertain. No turn is scheduled and no response is retried.
 
@@ -30,7 +32,7 @@ For an optional check use `preview-test --profile` and have the user submit its 
 
 Run `node $entry preview --profile creditStep=5 'weeklyThresholds=30,15,5'` after selecting the installed entry below. Review the values and paste the complete Fuel Guard save line alone in the same main chat within five minutes. Only the trusted advisory UserPromptSubmit handler can apply that line. Use `node $entry status --profile --read-only` to verify the actual result before retrying. A stale policy, changed identity, missing hook, or expired preview requires checking status first. The checksum binds the request to the preview context and provides no proof of who sent the chat message. Treat any client able to submit prompts as able to request changes.
 
-Use a separate `preview --profile reconcile baseline=N used=N reset=N low=N` only with independent evidence. Use a separate temporary preview for a grant or revocation. No project mailbox, automatic elevation, global instructions or daemon are involved. If hooks cannot write, use ordinary PowerShell.
+Use a separate `preview --profile reconcile baseline=N used=N reset=N low=N` only with independent evidence. Use a separate desktop request for a grant or revocation. No project mailbox, automatic elevation, global instructions or daemon are involved. If hooks cannot write, use ordinary PowerShell.
 
 ## Command line
 
@@ -56,11 +58,11 @@ Run commands that change settings from the granting Codex thread with its actual
 | `configure DATA DATE --user-authorized weeklyThresholds=40,25,10` | Weekly warnings only. Keep five-hour levels unchanged. |
 | `configure DATA DATE --user-authorized weeklyThresholds=inherit` | Follow the base warning list again |
 | `configure DATA DATE --user-authorized dailyLimit=12` | Enable a shared 12-point limit |
-| `configure DATA DATE --user-authorized dailyLimit=off` | Disable daily guidance without erasing usage |
+| `request-limit --profile off` | Disable daily guidance without erasing usage |
 | `reconcile DATA DATE 69 9 RESET --low=60 --from-ledger` | Import an independently verified 69% baseline, 9 spent and 60% minimum for this weekly reset |
-| `override DATA DATE thread 18 --user-authorized` | This thread can spend up to a total of 18 shared points today |
-| `override DATA DATE shared floor=50 --user-authorized` | Convert an explicit weekly floor into a shared daily total |
-| `override DATA DATE thread revoke --user-authorized` | Withdraw this thread's extension |
+| `request-override --profile thread 18` | This thread can spend up to a total of 18 shared points today |
+| `request-override --profile shared floor=50` | Convert an explicit weekly floor into a shared daily total |
+| `request-override --profile thread revoke` | Withdraw this thread's extension |
 
 Substitute the absolute data path, effective date and weekly reset in Unix seconds. Read resetsAt from the fresh codex window with minutes equal to 10080. Do not use example values as evidence. Use one to ten distinct whole percentage thresholds from 1 through 99. Credit steps are whole numbers from 1 through 1,000,000 measured from zero. A change rebases on the last known balance. After primary loss the first fresh credit sample establishes a new reference.
 

@@ -1,6 +1,7 @@
 {
   "account-snapshot": "parse actual installed 0.153.4 response",
   "threshold-repeat": "20, 10, 5 crossing and duplicate suppression",
+  "near-full-refill": "issue 5 near-full weekly refill",
   "weekly-refill": "early weekly refill persists across callbacks",
   "mac-bundle": "Mac desktop bundles resolve nested and flat CLIs",
   "desktop-newline": "save and reconcile once with a single terminal \"\\n\"",
@@ -13,6 +14,8 @@
   "upgrade": "legacy cache upgrades in place",
   "ledger-loss": "lost SQLite recovers low water",
   "protocol": "real JSON-lines client against fake app-server",
+  "permission-spoof": "a synthetic user prompt cannot authorize",
+  "multi-day-expiry": "DST weekend, restart",
   "lost-reply": "separate consent under lock",
   "quota-only": "monitoring snapshot only requests quota",
   "late-reply": "timed out read, malformed reply",
@@ -40,5 +43,7 @@
   "mac-order": "only absolute executable paths",
   "alias-escape": "project directory alias excludes",
   "wal-recovery": "WAL recovery retries extended BUSY",
+  "reset-consent": "provisional total needs desktop approval",
+  "sparse-reset": "provisional weekly warnings survive",
   "writer-spin": "a held WAL writer must time out without spinning"
 }

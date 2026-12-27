@@ -17,13 +17,37 @@ Follow [design](design.md) and [target promotion](specs/target-promotion/spec.md
 - [ ] 2.2 Simplify profile-relative configuration. Verify preview, cancellation, consent, readback, denied storage and prompt counts in two disposable projects.
 - [ ] 2.3 Rehearse upgrades from 0.9.0 and 0.9.1, interrupted activation, rollback after usage and uninstall. Compare settings, grants, ledger, recovery and unrelated plugins.
 - [ ] 2.4 Update picker guides and run platform fixture and regression suites. Record simulated and actual Desktop observations separately.
+- [x] 2.5 Integrate the universal picker, reject relative launcher roots, bind hook diagnostics to the installed command and source, and exercise Windows rollback from the universal build to both previous pickers.
+- [ ] 2.6 Collect independent Desktop results for the universal digest separately for each target.
 
-## 3. 0.9.3 — Same-account reconciliation
+- [x] 2.7 Record independent isolated 0.9.2 launcher evidence separately from Desktop qualification.
 
-- [ ] 3.1 Define a bounded transfer format and compatibility rules. Test prior records, incompatible identity, zone, clock, policy, reset chain and malformed input.
-- [ ] 3.2 Implement private preview and explicit save with transactional revalidation. Verify no automatic transfer, raw record in logs or transfer of grants.
-- [ ] 3.3 Replay two- and three-device overlap, disjoint resets, offline gaps, stale previews, duplicate submissions, lost responses and restart. Check convergence or explicit refusal with no refund.
-- [ ] 3.4 Update handoff guide, verify cancellation and recovery instructions and rerun handoff, mutation and full qualification suites.
+### 0.9.2 independent isolated results
+
+[LynxTWO's PR #3 report](https://github.com/tuhs1985/Codex-Fuel-Guard/pull/3#issuecomment-8120227544) on 2026-12-27 covers the single v0.9.2-beta universal picker, SHA-256 `0f3a45dfc37f04b9cc00818b231953f56928f8f63cbb492dd260f3bfcaafcac5`. The tester verified both the approved and GitHub asset digests.
+
+| Host | Node | Codex CLI | Isolated result |
+|---|---|---|---|
+| Apple Silicon macOS | 24.21.0 | 0.180.0-alpha.5.1 | Pass |
+| Windows 11 x64 | 24.13.0 | 0.180.0-alpha.5.1 | Pass |
+| Ubuntu x64 | 24.21.0 | 0.179.0-alpha.5.1 | Pass |
+
+Two disposable app-server starts per host listed four skills and three untrusted hooks with the expected ID, commands and three-second timeout. Read-only status identified version and architecture. Synthetic echo checks rejected 9/9 relative roots and accepted 9/9 absolute roots with stdin, advisory flag and data path intact. No Desktop import, trust change, live warning, restart persistence, cross-device accounting or Linux ARM64 result. This evidence applies only to the specified digest.
+
+## 3. 0.9.3 — Local approvals and same-account reconciliation
+
+- [x] 3.1 Define a bounded transfer format and compatibility rules. Test prior records, incompatible identity, zone, clock, policy, reset chain and malformed input.
+- [x] 3.2 Implement private preview and explicit save with transactional revalidation. Verify no automatic transfer, raw record in logs or transfer of grants.
+- [x] 3.3 Replay two- and three-device overlap, disjoint resets, offline gaps, stale previews, duplicate submissions, lost responses and restart. Check convergence or explicit refusal with no refund.
+- [x] 3.4 Update handoff guide, verify cancellation and recovery instructions and rerun handoff, mutation and full qualification suites.
+- [x] 3.5 Investigate the failed 0.9.0 confirmation and document observed evidence versus reproducible failure paths.
+- [x] 3.6 Carry verified local waivers across days with exact expiry, withdrawal, scope, recovery, metering and identity tests.
+- [x] 3.7 Replace temporary permission tokens with explicit desktop approval. Reject fake hook input, flags, stale decisions and cancellation. Update packaged guidance and qualify the universal build.
+- [ ] 3.8 Independently verify native desktop approval, decline and timeout on each supported OS.
+
+- [x] 3.9 Reproduce issue #5, confirm identified near-full refills conservatively, diagnose ambiguous evidence and rerun qualification.
+
+- [x] 3.10 Keep quota alerts live during uncertain resets, require explicit daily reconciliation and qualify rare cases by simulation. See docs/validation-0.9.3.md for the 389-run packaged replay.
 
 ## 4. 0.9.4 — Predictive warnings
 

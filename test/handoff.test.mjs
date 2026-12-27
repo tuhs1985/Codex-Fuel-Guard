@@ -91,7 +91,7 @@ test('missing or conflicting account, stale evidence, mixed bucket and policy ar
   const b=device(80,base,epoch,'someone-else');
   reject(()=>compareHandoff(b,freshEvidence(sample(80,epoch,'someone-else'),base),code,base),/account/);
   const c=device();
-  applyPolicy(c,{operation:'configure',date:c.day.date,issuer:owner,authorized:true,changes:{dailyLimit:18}},base);
+  applyPolicy(c,{operation:'configure',date:c.day.date,issuer:owner,authorized:true,changes:{dailyLimit:12}},base);
   reject(()=>compareHandoff(c,live(c),code,base),/policy/);
   assert.deepEqual(r,before);
   advance(r,base+1,80,epoch,null);
@@ -153,7 +153,9 @@ test('overlapping declines converge in either order without a double charge, ref
   advance(a,base+1000,74);
   advance(b,base+1000,72);
   applyPolicy(a,{issuer:owner,scope:'shared',date:a.day.date,authorized:true,limit:25},base+1000);
+  a.day.waivers=[{issuer:owner,at:base,scope:'shared',multiDay:true,until:base+172800000}];
   const A=output(a),B=output(b);
+  assert.doesNotMatch(JSON.stringify(inspect(A)),/waiver|multiDay|issuer/);
   for(const order of [[A,B],[B,A]]){
     const receiver=device();
     for(const [i,code] of [...order,...order].entries())accept(receiver,code,base+2000+i);

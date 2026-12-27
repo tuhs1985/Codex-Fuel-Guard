@@ -188,7 +188,7 @@ test('local policy changes retain imported minima but flag that the prior snapsh
   const {a,b,code}=await pair(t);
   const review=await b.cmd('preview',code);
   await b.cmd('apply',code,review.confirmation);
-  const dailyLimit=18;
+  const dailyLimit=12;
   b.change({operation:'configure',changes:{dailyLimit}});
   assert.equal(b.report().daily.accounting.scope,'provisional');
   assert.equal(b.report().daily.used,8);
@@ -199,7 +199,7 @@ test('local policy changes retain imported minima but flag that the prior snapsh
   await b.cmd('apply',next,p.confirmation);
   const d=b.report().daily;
   assert.equal(d.accounting.scope,'reconciled-snapshot');
-  assert.deepEqual([d.used,d.left,d.floor],[8,10,62]);
+  assert.deepEqual([d.used,d.left,d.floor],[8,4,68]);
 });
 
 test('private terminal hides input before prompting and restores echo on success, cancellation or failure',async()=>{

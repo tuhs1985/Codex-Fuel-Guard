@@ -49,10 +49,19 @@ test('Unix executable permissions and symlink targets matter',{skip:process.plat
   try{fs.accessSync(configured,fs.constants.X_OK);}catch{t.diagnostic('noexec temp directory');assert.notEqual(check(),configured);return;}
   assert.equal(check(),configured);
 });
-test('Unix live listing binds launcher to the requested version',()=>{
-  const active={id:'fuel-guard-preview@fixture',entry:'/release/plugin.mjs',launcher:'/release/launch.sh'};
-  const rows=['sessionStart','userPromptSubmit','postToolUse'].map(eventName=>({
-    eventName,enabled:true,pluginId:active.id,trustStatus:'trusted',command:'/bin/sh "/release/launch.sh" --advisories'}));
+test('Unix live listing binds launcher to the requested version',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'fg-native-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const active={id:'fuel-guard-preview@fixture',entry:path.join(root,'plugin.mjs'),launcher:path.join(root,'launch.sh')};
+  const sourcePath=path.join(root,'hooks','hooks.json');
+  fs.mkdirSync(path.dirname(sourcePath));
+  const hooks={},command='/bin/sh "$'+'{PLUGIN_ROOT}/launch.sh" --advisories';
+  const rows=['SessionStart','UserPromptSubmit','PostToolUse'].map(key=>{
+    hooks[key]=[{hooks:[{type:'command',command}]}];
+    return {eventName:key[0].toLowerCase()+key.slice(1),enabled:true,pluginId:active.id,trustStatus:'trusted',
+      source:'plugin',sourcePath,command:'/bin/sh "'+active.launcher.replaceAll('\\','/')+'" --advisories'};
+  });
+  fs.writeFileSync(sourcePath,JSON.stringify({hooks}));
   assert.equal(classifyHooks(rows,active).status,'ready');
   rows[0].command='/bin/sh "/old/launch.sh"';
   assert.equal(classifyHooks(rows,active).handlers[0].status,'entry-mismatch');

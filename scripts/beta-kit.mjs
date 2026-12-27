@@ -2,16 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {targetFor} from './targets.mjs';
+import {universal} from './universal.mjs';
+const kitTarget=name=>name==='universal'?universal:targetFor(name);
 import {macBundledCLIs} from '../src/discovery.mjs';
 import {inspect} from './audit.mjs';
 
 export function pickerName(version,name){
-  targetFor(name);
+  kitTarget(name);
   if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid kit version');
   return 'fuel-guard-'+version+(name==='windows-x64'?'':'-'+name)+'-picker.zip';
 }
 
 function prerequisites(name,file){
+  if(name==='universal')return [
+    'Use the same picker ZIP on all supported hosts. Verify its SHA-256 against the maintainer’s published digest before import.',
+    'Require native Node.js 24 with SQLite and a current Codex CLI supporting commandWindows. No runtime is bundled.',
+    'Windows x64 uses PowerShell and standard Node under %ProgramFiles%. Use Get-FileHash -Algorithm SHA256.',
+    'Apple Silicon macOS and Linux x64/arm64 use /bin/sh and launch.sh. Use shasum -a 256 or sha256sum.',
+    'Confirm exactly three native hooks before deciding whether to trust them. Daily accounting stays device-local.'
+  ].join('\n\n');
   const target=targetFor(name);
   const windows=target.os==='win32',mac=target.os==='darwin';
   const cli=windows?'Use the desktop CLI or a per-user Codex installation.':
@@ -41,7 +50,7 @@ export function buildKit(repo,name,version,archive){
     inspect('README.md',bytes);
     return bytes.toString('utf8').replaceAll('\r\n','\n').trim()+'\n';
   };
-  const text=['# Fuel Guard '+version+' · '+targetFor(name).label,'Private desktop candidate · Chaosbrand Workshop',
+  const text=['# Fuel Guard '+version+' · '+kitTarget(name).label,'Private desktop candidate · Chaosbrand Workshop',
     'Use only `'+file+'` for this test. If your platform does not match, stop.',
     prerequisites(name,file),'`'+sum+'`',...(name==='macos-arm64'?[
     '## Before installation on Mac',

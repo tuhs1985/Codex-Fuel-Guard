@@ -46,6 +46,32 @@ export function otherCopies(active){
   return copies;
 }
 
+// Environment-based commands contain no expanded version path. Bind the live
+// row to this installation's hooks file and the exact native command in it.
+function matchesLauncher(row,active,event){
+  if(!active.entry)return !active.launcher;
+  const root=path.dirname(active.entry);
+  const file=path.join(path.dirname(active.entry),'hooks','hooks.json');
+  if(row.source!=='plugin'||row.sourcePath!==file)return false;
+  try{
+    const key=event[0].toUpperCase()+event.slice(1);
+    const groups=JSON.parse(fs.readFileSync(file,'utf8')).hooks[key];
+    if(groups.length!==1||groups[0].hooks.length!==1)return false;
+    const h=groups[0].hooks[0],win=process.platform==='win32';
+    if(h.type!=='command'||typeof row.command!=='string'||!row.command)return false;
+    if(Object.hasOwn(h,'commandWindows')){
+      return row.command===(win?h.commandWindows:h.command)&&
+        row.command.includes(win?'"$env:PLUGIN_ROOT/plugin.mjs"':'"$PLUGIN_ROOT/launch.sh"');
+    }
+    // Native packages use a braced placeholder. Accept only the complete
+    // registered command or its exact expansion for this installation.
+    const token='$'+'{PLUGIN_ROOT}';
+    const launcher=path.basename(active.launcher??active.entry);
+    return h.command?.includes('"'+token+'/'+launcher+'"')&&
+      [token,root,root.replaceAll('\\','/')].some(value=>row.command===h.command.replaceAll(token,()=>value));
+  }catch{return false;}
+}
+
 export function classifyHooks(rows,active){
   if(!active)return {status:'unverified',reason:'unknown-installation'};
   const own=rows.filter(row=>row.pluginId===active.id);
@@ -54,10 +80,8 @@ export function classifyHooks(rows,active){
   const handlers=expected.map(event=>{
     const matches=own.filter(row=>row.eventName===event);
     const h=matches[0];
-    const command=h?.command?.replaceAll('\\','/');
-    const target=(active.launcher??active.entry)?.replaceAll('\\','/');
     return {event,status:!h?(own.length?'missing':'unverified'):matches.length>1?'duplicate':!h.enabled?'disabled':
-      target&&!command?.includes(target)?'entry-mismatch':
+      !matchesLauncher(h,active,event)?'entry-mismatch':
       h.trustStatus==='trusted'?'trusted':'review-required'};
   });
   // A local app-server may not enumerate remote desktop registrations.
@@ -186,6 +210,10 @@ export function nextAction({hooks,health,reason,recovery,daily,installation}){
   if(hooks?.reason==='codex-not-found'||reason==='codex-not-found')return 'Check the Codex executable against the platform prerequisites.';
   if(hooks?.status==='attention')return 'Review the source, enabled state and trust of each handler in Settings → Hooks.';
   if(health==='stale'||health==='unavailable'||reason==='timeout')return 'Check Codex sign-in and retry after the next ordinary tool use.';
+  if(daily?.resetCheck==='insufficient-increase')return 'Weekly data arrived but the increase cannot confirm an early refill. Verify the ledger before request-reconcile. Weekly alerts continue for fresh readings.';
+  if(daily?.resetCheck==='unverified-opening')return 'The prior weekly reading lacks verified account or bucket evidence. Keep the ledger and wait for a verified reset.';
+  if(daily?.status==='provisional')return 'Weekly alerts continue. Daily spending may be incomplete. Use request-reconcile --profile TOTAL with an independent ledger and desktop approval or wait for a verified new day.';
+  if(daily?.resetCheck==='awaiting-confirmation')return 'Early weekly refill pending. Recheck after an ordinary hook at least 15 seconds later.';
   if(hooks?.handlers?.some(h=>h.activity!=='fresh'))return 'Check hook activity after a new session, prompt and ordinary tool use.';
   if(hooks?.status==='unverified')return 'Verify live trust in Settings → Hooks. Saved trust and execution are separate evidence.';
   if(daily?.status==='unconfigured')return 'Choose daily pacing or disable it in Fuel Configure.';

@@ -172,8 +172,20 @@ export function initialState() {
 // Only a full, identified weekly snapshot can corroborate an unscheduled
 // refill. Store one candidate across invocations, never a history of polls.
 function earlyRefill(old,w,at,identified){
-  if(!identified||w.key!=='codex:10080'||w.resetsAt>at/1000+604860||
-     w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20)){
+  if(!identified||w.key!=='codex:10080'||w.resetsAt>at/1000+604860){
+    delete old.refill;
+    return;
+  }
+  // The ordinary minimum rise is impossible from 98 or 99. Only two
+  // exact full readings can corroborate that case, never a smaller rise.
+  const topOff=(old.remaining===98||old.remaining===99)&&w.remaining===100;
+  if(topOff&&old.verifiedOpening!==true){
+    delete old.refill;
+    old.resetBlock='unverified-opening';
+    return;
+  }
+  if(!topOff&&(w.remaining<old.remaining+3||(w.remaining<90&&w.remaining<old.remaining+20))){
+    old.resetBlock='insufficient-increase';
     delete old.refill;
     return;
   }
@@ -186,6 +198,10 @@ function earlyRefill(old,w,at,identified){
   if(at-prior.at>=15000)return {previous:old.resetsAt,first:prior.at,low:prior.low};
 }
 
+// Tentative readings drive alerts only. The accepted epoch remains the
+// comparison point for corroboration and threshold recovery.
+export const monitored=w=>w?.observation?{...w,...w.observation}:w;
+
 export class Guard {
   constructor(state = initialState(), config = {}) {
     if (state.version !== 1) throw Error("Unsupported state version");
@@ -197,14 +213,19 @@ export class Guard {
     const s = this.state,
       c = this.config;
     if (at <= s.lastSample) return [];
+    const previous=s.windows['codex:10080'];
+    if(previous){
+      delete previous.resetBlock;
+      delete previous.observation;
+    }
     let parsed;
     try{parsed=parseSnapshot(raw);}catch(error){
       if(s.windows['codex:10080'])delete s.windows['codex:10080'].refill;
       if(!partial)for(const credit of Object.values(s.credits)){credit.available=false;credit.recovery=0;}
       throw error;
     }
-    const identified=!partial&&typeof raw.accountId==='string'&&!!raw.accountId.trim()&&
-      parsed.account===(s.account??s.windows['codex:10080']?.accountAnchor)&&explicitCodexBucket(raw);
+    const explicit=!partial&&typeof raw.accountId==='string'&&!!raw.accountId.trim()&&explicitCodexBucket(raw);
+    const identified=explicit&&parsed.account===(s.account??previous?.accountAnchor);
     if (parsed.account && s.account && parsed.account !== s.account) {
       s.windows = {};
       s.credits = {};
@@ -230,10 +251,17 @@ export class Guard {
     }
     for (const w of parsed.windows) {
       let old = s.windows[w.key];
-      let early;
+      let early,tentative=false;
       if(old?.resetsAt&&w.resetsAt>old.resetsAt+60&&at<old.resetsAt*1000){
         early=earlyRefill(old,w,at,identified);
-        if(!early){old.available=false;continue;}
+        if(!early){
+          old.available=false;
+          if(!identified||w.key!=='codex:10080'||!old.verifiedOpening||
+             w.resetsAt>at/1000+604860)continue;
+          tentative=true;
+          old.pendingReset=w.resetsAt;
+          old.observation={...w,seenAt:at,available:true};
+        }
       }else if(old?.refill)delete old.refill;
       if(old?.resetsAt&&!w.resetsAt){old.available=false;continue;}
       // A delayed prior window must never replace a newer epoch.
@@ -252,12 +280,19 @@ export class Guard {
         w.resetsAt &&
         w.resetsAt > old.resetsAt &&
         at >= old.resetsAt * 1000;
-      if (!old || reset || early) old = { fired: [], recovery: {}, event: null };
+      // Do not replay a crossing already delivered for this same
+      // displaced epoch just because the original deadline passed.
+      const continued=reset&&Math.abs(old.pendingReset-w.resetsAt)<=60;
+      if (!old || (reset&&!continued) || early) old = { fired: [], recovery: {}, event: null };
       if(early)old.early=early;
-      Object.assign(old, w, { seenAt: at, available: true });
+      if(!tentative){
+        delete old.pendingReset;
+        Object.assign(old, w, { seenAt: at, available: true });
+      }
+      if(w.key==='codex:10080')old.verifiedOpening=explicit;
       const thresholds=thresholdsFor(c,w.minutes);
       for (const t of thresholds) {
-        if (w.remaining >= t + c.hysteresis) {
+        if (!tentative && w.remaining >= t + c.hysteresis) {
           old.recovery[t] = (old.recovery[t] || 0) + 1;
           if (old.recovery[t] >= c.recoverySamples)
             old.fired = old.fired.filter((x) => x !== t);
@@ -322,7 +357,7 @@ export class Guard {
     let session = this.state.sessions[id];
     if (!session) return [];
     if (shadow) session = {...session, delivered: session.shadowDelivered ?? {}};
-    const quotaEvents = Object.values(this.state.windows)
+    const quotaEvents = Object.values(this.state.windows).map(monitored)
       .filter(
         (w) =>
           w.available &&

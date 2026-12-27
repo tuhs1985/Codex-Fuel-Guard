@@ -65,8 +65,8 @@ test('opt-in requires known spending, preserves scoped grants and respects Berli
   assert.equal(report(peer).daily.left,4);
   assert.throws(()=>set({dailyLimit:22}));
   change({revoke:true});
-  set({dailyLimit:null});await send(63);
-  assert.equal(report().daily.status,'disabled');
+  assert.throws(()=>set({dailyLimit:null}),/request-limit/);await send(63);
+  assert.equal(report().daily.status,'active');
   set({dailyLimit:8});assert.equal(report().daily.left,2);
   await send(60,'100',false,4200000);
   assert.equal(report().daily.date,'2026-12-14');

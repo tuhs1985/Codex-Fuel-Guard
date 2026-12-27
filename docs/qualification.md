@@ -2,6 +2,12 @@
 
 Run from a clean source checkout with Node 24. Use one invocation at a time. The runner never installs a live plugin or changes hook trust. Use disposable profiles only.
 
+## Universal candidate
+
+Run `npm run qualify -- --variant=universal --require=alpha` on Windows. Include the historical Windows 0.9.0 and 0.9.1 picker ZIPs, the universal 0.9.2 picker ZIP and their .sha256 sidecars in dist alongside the older rollback fixtures. The upgrade exercise switches the same disposable profile to the universal build and back after additional usage. Run `node scripts/probe-universal.mjs <absolute-codex-executable>` separately to check native command selection, untrusted registration and skills in an empty profile.
+
+The universal picker shares a digest across four independent platform rows. Keep native picker and universal evidence separate. Only packaging is credited automatically for the universal rows. Require Desktop evidence on each target for warning delivery, restart and live accounting. Windows requires drive-absolute plugin and Program Files paths. UNC roots are unsupported. Missing source attribution or a different hook command cannot establish live trust.
+
 | Command | Intended coverage |
 |---|---|
 | `npm run qualify -- --portable` | Functional and regression tests, simulated stress, handoff races and mutation checks on this host |
@@ -49,3 +55,32 @@ See [offline private observations](private-evidence.md). The desktop review sepa
 In the Actions summary look for the failing fixture and assertion line. Use the matching checkout when resolving those lines. The uploaded report retains only limited failure metadata, including source locations, selected numeric assertion values and known error codes. Raw TAP stays local. For the slow burst compare p50Ms, p95Ms and maxMs (spawn through exit), workerMaxMs (process lifetime at output), refreshMaxMs, lockTimeouts, quotaTimeouts, errors and deliveredOnce. Missing metrics are unknown. Keep separate suites serial on shared runners while preserving the 48-process burst.
 
 Run node scripts/benchmark.mjs baseline and then node scripts/benchmark.mjs candidate in separate passes on the same host. The former extracts frozen 179b81d. Keep row zero as warm-up only. See validation-0.9.1.md for the results.
+
+## Offline quota simulator
+
+Run `npm run simulate` with Node 24 from the repository. For machine-readable output use `node scripts/simulate-quota.mjs test/fixtures/unseen-refill.json --json`. Omit the filename to replay the six built-in cases. Simulated time advances immediately. Each scenario gets a new disposable ledger under .local. The real observe and doctor functions run with a synthetic weekly provider and captured output. No Codex subprocess, live account, hook registration, desktop action or model request is involved.
+
+Set opening to whole weekly percentage points, start to an ISO instant, and events to an ordered list of arrays. The initial reset is five days away. Each array starts with elapsed seconds.
+
+- `[0,"hook"]` triggers a tool boundary. Optional third field names a recipient such as `"sim-peer"`.
+- `[60,"reset"]` restores 100% and schedules a reset seven days later. `"reschedule"` moves only the timestamp.
+- `[61,"spend",6]` consumes six points, even with no hook.
+- `"offline"` and `"online"` change provider availability. Schedule explicit resets at deadlines.
+
+Use unique hook times, at most 500 events and up to 30 days. The host time zone defines midnight. A null reading indicates no provider call. A null measuredDaily means unverified accounting. actualDaily counts simulated spending since the start of the scenario on that local day. Only simulated readings are supplied to Fuel Guard. Two identical reading sequences can conceal different spending. Never use simulator output to change a real allowance.
+
+### Sparse reset experiment
+
+Run `npm run test:quota` for 389 deterministic offline scenarios. A `[61,"misreport",100]` event substitutes 100% on the next successful uncached read while leaving the simulated provider balance unchanged.
+
+The main UTC matrix covers 98% and 99% openings, resets and date-only shifts, 0/1/2/6/20/79 points spent before observation, 0/1/5 between observations and gaps of 5/15/60/3600/3601 seconds. It checks the real 0.9.3 candidate and scores alternative rules offline using only the readings delivered to it. A matched pair requires two fresh readings 15–3,600 seconds apart. Outcomes count decisions by the second hook after the event. This deliberately difficult grid does not measure field probabilities.
+
+| Rule | Detected of 180 resets | False positives of 180 date changes |
+|---|---:|---:|
+| Candidate | 6 | 0 |
+| First full, then same reset | 18 | 0 |
+| First higher than opening, then same reset | 27 | 0 |
+| Two matching changed dates | 108 | 108 |
+| First changed date | 180 | 180 |
+
+Separate scenarios exercise hidden spending, equivalent telemetry, reader outages, midnight, scheduled resets, extra reads and faulty balances. A synthetic hook 15 seconds after a full reading improved confirmation from 1/8 to 4/8 at the cost of eight extra reads. A single faulty 100% reading fooled both relaxed balance rules. Spending 0, 4 or 16 points just before a hidden refill and 6 afterward produced identical readings. The candidate reported 6 observed points for all three, with daily headroom and floor withheld. The full qualification command requires these 389 simulations as the acceptance evidence for sparse reset crossings. No corresponding natural crossing is required. Separate live integration checks still apply. A confirmed reset alone cannot verify total spending. Keep unexplained intervals visible as provisional and avoid granting additional spending from an inferred balance.

@@ -8,7 +8,7 @@ The frozen 0.9.0 beta passed local checks but a single missing Desktop target bl
 
 - **0.9.1** Diagnose real timeouts and split qualification reports by target.
 - **0.9.2** Simplify installation, settings, upgrades and rollback.
-- **0.9.3** Improve explicit same-account reconciliation across devices.
+- **0.9.3** Use deterministic simulation to qualify provisional daily accounting for sparse observations. Recover corroborated small weekly refills across midnight. Add locally approved multi-day waivers and temporary budget changes without pasted tokens. Preserve same-account reconciliation as a separate workstream and keep spending authority device-local.
 - **0.9.4** Offer conservative estimates of time remaining at recent shared consumption rates.
 - **0.9.5** Add optional external worker observation and checkpoint advice where supported.
 - **1.0.0** Qualify each OS and architecture independently. Publish a support matrix and restrict stable assets to qualifying builds.

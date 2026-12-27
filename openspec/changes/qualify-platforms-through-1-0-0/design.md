@@ -29,6 +29,14 @@ A missing artifact is unavailable. Report blockers separately from maturity. Ret
 
 Keep the external Node 24 and SQLite prerequisite until a bundled option passes its separate native gate. Prefer installed profile resolution over hardcoded version paths. Guide the user through prerequisite checks, import, enablement, trust, preview and readback. A missing live listing is inconclusive. Provide one actionable fallback when a sandbox blocks storage. Never require global instructions, new blanket permissions or silent trust. Quiesce writers before a paired backup and verify recovery before switching.
 
+### 0.9.3 small early refills
+
+[Issue 5](https://github.com/tuhs1985/Codex-Fuel-Guard/issues/5) showed a blind spot at the top of the weekly range. Keep the ordinary three-point and twenty-point tests. For a verified 98% or 99% opening only, require repeated exact 100% observations of the same identified weekly bucket and plausible new reset, separated by 15 seconds to one hour. Never infer a refill from a decline. Keep blocked evidence distinct from reader failures. Use the ordinary early-reset accounting and preserve daily minima, carry and policy. No manual balance injection.
+
+### 0.9.3 waiver authorization
+
+A request can come from an agent. Only an affirmative local desktop decision on a fixed summary can authorize a temporary policy change. Deny on timeout, headless operation, drift or missing evidence. No prompt text, transport checksum, CLI switch or worker message is approval. Keep the UI outside hooks and SQLite transactions. Revalidate scope, issuer, account, date, policy revision, reset, expiry and relevant balances before the atomic save. Continue accounting at midnight and carry only still-active waivers for the same verified account and time zone. Absolute UTC expiry is exclusive, including across DST. Retain only local evidence and never export waivers. Protect against agent commands through supported interfaces. A same-user process with arbitrary file writes or desktop control is outside this trust boundary.
+
 ### 0.9.3 — Reconcile without a server
 
 Extend the [private handoff](../../../docs/device-handoff.md) with a versioned, bounded record and a local preview of matching periods, overlap and gaps. Compare compatible cumulative observations per reset interval. Preserve the earliest verified opening balance and lowest verified remainder within a common interval. Sum only disjoint verified periods. Require a fresh account reading and matching identity, local date, zone, policy and reset chain. Reject ambiguous or divergent histories rather than choosing the larger budget. Revalidate under the writer lock before an idempotent save. Keep grants and waivers local. No background cross-device communication.
@@ -56,3 +64,7 @@ Freeze one reviewed source revision and immutable assets. Emit the support matri
 ## Migration Plan
 
 Keep 0.9.0 installed during development. Use disposable profiles and synthetic fixtures. Migrate versioned state transactionally after validating the current ledger and recovery pair. Keep prior readers safe by isolating optional state. On rollback preserve the latest matched pair, reconcile subsequent spending, and withhold an uncertain balance until verified. Never restore a stale budget or rewrite hook trust. Require separate approval for live changes.
+
+### Sparse observations in 0.9.3
+
+Keep the accepted weekly anchor separate from a fresh displaced reading. Use the latter for alerts without rearming on tentative rises. Track observed usage through the gap. Even corroboration cannot reveal spend before the first refill sample. Withhold daily headroom until explicit local reconciliation or a new day with a verified opening. Accept deterministic provider simulations in place of collecting rare live crossings. Native installation and hook execution retain their own gates.

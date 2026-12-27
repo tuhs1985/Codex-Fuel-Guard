@@ -5,6 +5,8 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const cases=[
+  ['confirmation','total<current.used','false','early-reset','provisional total needs desktop approval'],
+  ['allowance','if(d.provisional)return','if(false)return','early-reset','early weekly refill persists'],
   ['plugin','record.timeoutStreak===1','record.timeoutStreak===2','reliability','isolated timeout stays quiet'],
   ['reliability','29*86400000','28*86400000','reliability','rolling reliability uses local calendar'],
   ['plugin','if(deliver&&(!cached||','if(false&&(!cached||','fault-replay','crash in warning callback'],

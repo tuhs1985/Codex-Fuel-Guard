@@ -36,7 +36,7 @@ export async function recover(dir,{day,oldReset,newReset,floor,low,apply=false},
     const d=record.day,s=record.state,w=s.windows[weekly];
     check(record.recoveryDigest&&!record.recovered&&d.date===day&&d.timeZone===localZone()&&
       localDay(now())===day&&oldReset>now()/1000&&d.reset===oldReset&&w.resetsAt===oldReset&&
-      !w.available&&!d.unverified&&!d.accountConflict&&!d.handoff&&!d.earlyReset&&
+      !w.available&&!d.provisional&&!d.unverified&&!d.accountConflict&&!d.handoff&&!d.earlyReset&&
       !d.overrides.length&&!d.waivers?.length&&d.settings?.dailyLimit===100-floor&&
       d.account&&d.account===s.account&&samples.every(x=>x.account===s.account)&&
       !Array.isArray(d.closed)&&!d.previousPeriod&&now()-samples[1].at<10000);

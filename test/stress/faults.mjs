@@ -147,7 +147,11 @@ test('another week on the same account still warns after premature epoch noise',
   await send(40000,raw(9,end));
   await send(130000,raw(9,reset));
   assert.equal(messages.filter(x=>x.includes('Weekly')).length,2);
-  assert.equal(messages.filter(x=>x.includes('restored')).length,1);
+  // Fresh weekly coverage returns, but the unobserved interval remains.
+  assert.equal(messages.filter(x=>x.includes('restored')).length,0);
+  assert.equal(messages.filter(x=>x.includes('provisional')).length,1);
+  assert.equal(report().coverage.weekly,'fresh');
+  assert.equal(report().daily.left,null);
   assert.equal(report().daily.used,91);
 });
 
@@ -159,4 +163,14 @@ test('an unrelated shared grant cannot reissue identical advice for a larger thr
   changeAllowance(dir,{issuer:peer,date:'2026-12-13',scope:'shared',authorized:true,limit:18},base+17000);
   await send(18000,raw(54));
   assert.equal(messages.length,1);
+});
+
+test('same displaced period crossing the old deadline cannot repeat a warning or a charge',async t=>{
+  const {send,messages,report}=setup(t);
+  await send(0,raw(26,base/1000+120));
+  await send(20000,raw(9,reset));
+  await send(130000,raw(8,reset));
+  assert.equal(messages.filter(x=>x.includes('Weekly')).length,1);
+  assert.equal(report().daily.used,18);
+  assert.equal(report().daily.status,'provisional');
 });
