@@ -20,7 +20,7 @@ const raw=(n,r=reset)=>({rateLimits:{limitId:'codex',planType:'prolite',
 const hook=id=>({session_id:id,hook_event_name:'PostToolUse'});
 const root='fixture-root';
 function temp(t){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fg-stress-'));
+  const dir=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'fg-stress-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}));
   return dir;
 }

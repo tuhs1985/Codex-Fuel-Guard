@@ -11,7 +11,7 @@ process.env.TZ='UTC';
 const start=Date.parse('2026-12-13T12:00Z'),reset=start/1000+172800;
 const root='fixture-root',peer='fixture-peer';
 function fixture(t){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fg-recovery-'));
+  const dir=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'fg-recovery-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:4}));
   let clock=start;
   const out=[];

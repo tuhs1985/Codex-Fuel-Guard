@@ -12,7 +12,7 @@ const sample=remaining=>({accountId:'account-fixture',rateLimits:{limitId:'codex
   primary:{windowDurationMins:10080,usedPercent:100-remaining,resetsAt:base/1000+604800}}});
 
 async function setup(t){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fg-reader-'));
+  const dir=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'fg-reader-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:4}));
   const id='fixture-main',out=[];
   let wall=base;
