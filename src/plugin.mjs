@@ -256,8 +256,7 @@ async function acquire(db,end,dir,stats){
         // A 48-way queue after a slow read can take over 300 ms to drain.
         // Shorten the retry interval while there is still room for it.
         const win=process.platform==='win32';
-        const backoff=win?Math.min(attempt*3,left>450?44:left>250?13:5,left):
-          Math.min(attempt*2,left>850?48:5,left);
+        const backoff=Math.min(attempt*3,left>450?44:left>250?13:5,left);
         const slot=win?process.pid>>>2:process.pid;
         await retry.wait(1+(slot+attempt*7)%backoff,attempt);
       }
